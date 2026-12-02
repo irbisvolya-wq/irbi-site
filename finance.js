@@ -1,3 +1,4 @@
+import {recoverableInsert,restorePendingInsert} from "/recoverable-insert.js?v=20261202-1";
 import {unitEconomics} from "/finance-math.js?v=20261119-1";
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2.95.0";
 const db=createClient("https://xcfbzlyososeetbnrvhf.supabase.co","sb_publishable_FeIEDPRGGRrp42q6mT3ACA_JvHSrhS1");
@@ -39,6 +40,7 @@ async function render(){
  message(orders.length?"Фінансовий звіт завантажено. Підсумки охоплюють лише показані замовлення.":"Замовлень поки немає.");
  await renderMonthly();
  $("#expenseForm").querySelector("button").disabled=!orders.length;
+ restoreExpenseDrafts();
 }
 async function renderMonthly(){
  const request=++monthlyRequest;
@@ -88,13 +90,14 @@ $("#operatingForm").addEventListener("submit",async e=>{
  if(!Number.isFinite(amount)||amount<=0||description.length<3){message("Перевірте суму й опис витрати.");return;}
  btn.disabled=true;
  try{
- const {error}=await db.from("operating_expenses").insert({
+ const {error}=await recoverableInsert(db,"operating_expenses",currentUser.id,{
  expense_date:$("#operatingDate").value,category:$("#operatingCategory").value,
  amount,description,recorded_by:currentUser.id
  });
  if(error){message("Не вдалося записати витрату: "+error.message);return;}
  $("#operatingAmount").value="";$("#operatingDescription").value="";
- await renderMonthly();message("Витрату бізнесу записано. Підсумки оновлено.");
+ try{await renderMonthly();message("Витрату бізнесу записано. Підсумки оновлено.");}
+ catch{message("Витрату бізнесу записано. Оновіть сторінку для звіту; повторно витрату не вносьте.");}
  }catch{message("З’єднання перервано. Перед повторним внесенням перевірте журнал, щоб не записати витрату двічі.");}finally{btn.disabled=false;}
 });
 $("#expenseForm").addEventListener("submit",async e=>{
@@ -105,10 +108,11 @@ $("#expenseForm").addEventListener("submit",async e=>{
  if(!Number.isFinite(amount)||amount<=0||description.length<3){message("Перевірте суму та пояснення.");return;}
  button.disabled=true;
  try{
- const {error}=await db.from("booking_expenses").insert({booking_id:$("#booking").value,category:$("#category").value,amount,description,recorded_by:currentUser.id});
+ const {error}=await recoverableInsert(db,"booking_expenses",currentUser.id,{booking_id:$("#booking").value,category:$("#category").value,amount,description,recorded_by:currentUser.id});
  if(error){button.disabled=false;message("Не вдалося додати витрату: "+error.message);return;}
  $("#amount").value="";$("#description").value="";
- await render();
+ try{await render();message("Витрату замовлення записано.");}
+ catch{message("Витрату замовлення записано. Оновіть сторінку для звіту; повторно витрату не вносьте.");}
  }catch{message("З’єднання перервано. Перевірте журнал перед повторним внесенням витрати.");}finally{button.disabled=false;}
 });
 const expenseCategories={rent:"Оренда",marketing:"Реклама",software:"Програмні сервіси",communications:"Зв’язок",administration:"Адміністративні",tax:"Податки",other:"Інше",transport:"Транспорт",equipment:"Використання обладнання"};
@@ -131,3 +135,13 @@ async function renderExpenseJournal(){
 }
 $("#refreshFinance").addEventListener("click",async event=>{const button=event.currentTarget;if(button.disabled)return;button.disabled=true;try{await render();}catch{message("Не вдалося оновити звіт. Перевірте з’єднання.");}finally{button.disabled=false;}});
 render().catch(e=>message("Помилка: "+e.message));
+function restoreExpenseDrafts(){
+ let restored=false;
+ for(const [table,fields] of [["operating_expenses",{operatingDate:"expense_date",operatingCategory:"category",operatingAmount:"amount",operatingDescription:"description"}],["booking_expenses",{booking:"booking_id",category:"category",amount:"amount",description:"description"}]]){
+  const payload=restorePendingInsert(table,currentUser.id);
+  if(!payload)continue;
+  for(const [field,key] of Object.entries(fields))$("#"+field).value=payload[key]??"";
+  restored=true;
+ }
+ if(restored)message("Відновлено незавершену витрату. Повторіть збереження з тими самими даними для звірки.");
+}

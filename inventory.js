@@ -1,3 +1,4 @@
+import {recoverableInsert,restorePendingInsert} from "/recoverable-insert.js?v=20261202-1";
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2.95.0";
 const db=createClient("https://xcfbzlyososeetbnrvhf.supabase.co","sb_publishable_FeIEDPRGGRrp42q6mT3ACA_JvHSrhS1");
 const $=s=>document.querySelector(s);
@@ -30,8 +31,9 @@ async function load(){
  const {data:orders,error:be}=await bq;
  if(be){msg("Замовлення недоступні: "+be.message);return;}
  $("#booking").replaceChildren(option("","Оберіть замовлення"),...(orders||[]).map(o=>option(o.id,o.id.slice(0,8)+" · "+new Date(o.scheduled_at).toLocaleDateString("uk-UA")+" · "+o.status)));
+ restoreInventoryDrafts();
  await refresh();
- msg("Доступ підтверджено. Дані актуальні на момент завантаження.");
+ if(!restorePendingInsert("inventory_movements",userId)&&!(role==="admin"&&restorePendingInsert("inventory_items",userId)))msg("Доступ підтверджено. Дані актуальні на момент завантаження.");
 }
 async function refresh(){
  if(role==="cleaner")return;
@@ -67,7 +69,7 @@ $("#movement").addEventListener("submit",async e=>{
  if(type==="purchase"&&(!$("#purchasePrice").value.trim()||!Number.isFinite(unitPrice)||unitPrice<0)){button.disabled=false;msg("Вкажіть закупівельну ціну за одиницю.");return;}
  const payload={item_id:$("#item").value,booking_id:booking||null,movement_type:type,quantity,note:$("#note").value.trim()||null,recorded_by:userId};
  if(type==="purchase"){payload.purchase_unit_price=unitPrice;payload.supplier=$("#supplier").value.trim()||null;payload.invoice_reference=$("#invoiceRef").value.trim()||null;}
- await saveInventory(button,()=>db.from("inventory_movements").insert(payload),async()=>{
+ await saveInventory(button,()=>recoverableInsert(db,"inventory_movements",userId,payload),async()=>{
  $("#qty").value="";$("#note").value="";$("#purchasePrice").value="";$("#supplier").value="";$("#invoiceRef").value="";
  await reloadMaterials();await refresh();
  },"Рух матеріалу збережено.");
@@ -77,7 +79,7 @@ $("#newItem").addEventListener("submit",async e=>{
  const btn=e.currentTarget.querySelector("button");
  const payload={name:$("#name").value.trim(),category:$("#category").value,unit:$("#unit").value,unit_cost:Number($("#cost").value),reorder_level:Number($("#minimum").value)};
  if(!payload.name||!Number.isFinite(payload.unit_cost)||payload.unit_cost<0||!Number.isFinite(payload.reorder_level)||payload.reorder_level<0){msg("Перевірте назву, ціну та мінімальний залишок.");return;}
- await saveInventory(btn,()=>db.from("inventory_items").insert(payload),async()=>{$("#newItem").reset();await reloadMaterials();await refresh();},"Матеріал додано.");
+ await saveInventory(btn,()=>recoverableInsert(db,"inventory_items",userId,payload),async()=>{$("#newItem").reset();await reloadMaterials();await refresh();},"Матеріал додано.");
 });
 
 function syncPurchaseFields(){
@@ -109,3 +111,12 @@ $("#editPrice").addEventListener("submit",async e=>{
  await saveInventory(btn,()=>db.from("inventory_items").update({unit_cost:cost,reorder_level:min}).eq("id",itemId),async()=>{await reloadMaterials();await refresh();},"Ціну та мінімальний залишок оновлено.");
 });
 load().catch(e=>msg("Помилка: "+e.message));
+function restoreInventoryDrafts(){
+ const movement=restorePendingInsert("inventory_movements",userId);
+ const item=role==="admin"?restorePendingInsert("inventory_items",userId):null;
+ const restore=(payload,fields)=>{if(payload)for(const [field,key] of Object.entries(fields))$("#"+field).value=payload[key]??"";};
+ restore(movement,{item:"item_id",booking:"booking_id",type:"movement_type",qty:"quantity",note:"note",purchasePrice:"purchase_unit_price",supplier:"supplier",invoiceRef:"invoice_reference"});
+ restore(item,{name:"name",category:"category",unit:"unit",cost:"unit_cost",minimum:"reorder_level"});
+ syncPurchaseFields();
+ if(movement||item)msg("Відновлено незавершений запис. Повторіть збереження з тими самими даними для звірки.");
+}
