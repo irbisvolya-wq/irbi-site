@@ -1,5 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const source=fs.readFileSync('booking.js','utf8').split('\n').slice(2).join('\n').replace(/init\(\)\.catch\(e=>message\(e.message\)\);\s*$/,'');
+const source=fs.readFileSync('booking.js','utf8').split('\n').slice(2).join('\n').replace(/init\(\)\.catch\([^\n]+\);\s*$/,'');
 function setup(error=null){
  const nodes={},calls=[];
  const $=id=>nodes[id]??={value:'',checked:false,disabled:false,textContent:'',listeners:{},classList:{add(){},remove(){}},addEventListener(name,fn){this.listeners[name]=fn;}};

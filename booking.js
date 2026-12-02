@@ -12,6 +12,8 @@ let requestToken;
 let requestTokenKey;
 
 const draftFields=["service","rooms","propertyType","bathrooms","area","frequency"];
+const contactDraftFields={scheduled:32,phone:24,address:250,apartment:30,entrance:30,floor:20,notes:500};
+const allDraftFields=[...draftFields,...Object.keys(contactDraftFields)];
 const draftLifetime=30*60*1000;
 function draftKey(userId){
  return "irbi.booking.draft:"+userId+":"+requestParams.toString();
@@ -31,14 +33,21 @@ function restoreDraft(key){
    ||!["once","weekly","biweekly","monthly"].includes(fields.frequency)
    ||!/^([1-8])$/.test(fields.bathrooms)
    ||(fields.area!==""&&(!Number.isFinite(Number(fields.area))||Number(fields.area)<10||Number(fields.area)>1500)))return false;
-  for(const field of draftFields)$("#"+field).value=fields[field];
+  // Validate the complete snapshot before changing any form controls.
+  for(const [field,maxLength] of Object.entries(contactDraftFields)){
+   if(fields[field]!==undefined&&(typeof fields[field]!=="string"||fields[field].length>maxLength))return false;
+  }
+  for(const field of allDraftFields){
+   if(fields[field]!==undefined)$("#"+field).value=fields[field];
+  }
+  $("#agreement").checked=false;
   for(const addon of addonsList)$("#"+addon).checked=draft.addons[addon]===true;
   return true;
  }catch{return false;}
 }
 function saveDraft(key){
  try{
-  const fields=Object.fromEntries(draftFields.map(field=>[field,$("#"+field).value]));
+  const fields=Object.fromEntries(allDraftFields.map(field=>[field,$("#"+field).value]));
   const addons=Object.fromEntries(addonsList.map(addon=>[addon,$("#"+addon).checked]));
   sessionStorage.setItem(key,JSON.stringify({updatedAt:Date.now(),fields,addons}));
  }catch{}
@@ -68,7 +77,15 @@ function quote(){
 }
 ["service","rooms",...addonsList].forEach(s=>$("#"+s).addEventListener("change",quote));
 $("#requestForm").addEventListener("input",event=>{
- if(activeDraftKey&&[...draftFields,...addonsList].includes(event.target.id))saveDraft(activeDraftKey);
+ if(activeDraftKey&&[...allDraftFields,...addonsList].includes(event.target.id))saveDraft(activeDraftKey);
+});
+$("#clearDraft").addEventListener("click",()=>{
+ if(submitting||!activeDraftKey)return;
+ clearDraft(activeDraftKey);
+ $("#requestForm").reset();
+ applyCalculatorSelection();
+ quote();
+ message("Чернетку видалено. Заповніть нові дані для запиту.");
 });
 $("#requestForm").addEventListener("submit",async event=>{
  event.preventDefault();
@@ -78,6 +95,8 @@ $("#requestForm").addEventListener("submit",async event=>{
  if(dt.getTime()<Date.now()+12*3600*1000){message("Оберіть дату щонайменше за 12 годин.");return;}
  if(dt.getTime()>Date.now()+90*24*3600*1000){message("Оберіть дату не пізніше ніж через 90 днів.");return;}
  submitting=true;
+ saveDraft(activeDraftKey);
+ $("#clearDraft").disabled=true;
  $("#send").disabled=true;
  message("Зберігаємо ваш запит…");
  const addons={};for(const key of addonsList)addons[key]=$("#"+key).checked;
@@ -95,6 +114,7 @@ $("#requestForm").addEventListener("submit",async event=>{
   const validationMessages=new Set(["Оберіть час від 12 годин до 90 днів наперед","Некоректна площа","Вкажіть повну адресу","Вкажіть контактний номер телефону","Некоректна кількість санвузлів","Вкажіть тип приміщення","Некоректна періодичність","Занадто довгі примітки"]);
   message(validationMessages.has(err.message)?err.message:err.message==="customer_required"?"Сесію завершено. Увійдіть у клієнтський кабінет і повторіть запит.":err.message==="request_changed"?"Попередній запит уже збережено з іншими параметрами. Перевірте його в кабінеті перед створенням нового.":"Не вдалося підтвердити збереження. Повторіть запит з тими самими даними — система перевірить, чи його вже створено.");
   submitting=false;
+  $("#clearDraft").disabled=false;
   quote();
  }
 });
@@ -135,11 +155,11 @@ async function init(){
  try{requestToken=sessionStorage.getItem(requestTokenKey);}catch{}
  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestToken||""))requestToken=crypto.randomUUID();
  try{sessionStorage.setItem(requestTokenKey,requestToken);}catch{}
- if(restoreDraft(activeDraftKey))requestMessage="Відновлено параметри прибирання. Перевірте адресу й оберіть дату та час.";
+ if(restoreDraft(activeDraftKey))requestMessage="Відновлено чернетку запиту. Перевірте адресу, дату й час та підтвердьте умови ще раз.";
  $("#content").classList.remove("hide");message(requestMessage);
  const tomorrow=new Date(Date.now()+12*3600*1000+60000);const local=new Date(tomorrow.getTime()-tomorrow.getTimezoneOffset()*60000);
  $("#scheduled").min=local.toISOString().slice(0,16);
  const latest=new Date(Date.now()+90*24*3600*1000);
  $("#scheduled").max=new Date(latest.getTime()-latest.getTimezoneOffset()*60000).toISOString().slice(0,16);quote();
 }
-init().catch(e=>message(e.message));
+init().catch(()=>message("Не вдалося завантажити форму. Перевірте з’єднання та перезавантажте сторінку."));

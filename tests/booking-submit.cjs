@@ -6,7 +6,7 @@ function fixture(responses){
  const values={service:'regular',rooms:'1',scheduled:'2026-12-15T10:00',address:'Test address 1',propertyType:'apartment',bathrooms:'1',area:'35',phone:'+380000000000',apartment:'',entrance:'',floor:'',notes:'',frequency:'once'};
  const $=s=>elements[s]??={value:values[s.slice(1)]||'',checked:s==='#agreement',disabled:false,textContent:'',classList:{add(){},remove(){}},addEventListener(t,f){handlers[s+':'+t]=f;}};
  const db={rpc:async(name,args)=>{calls.push({name,args});const r=responses.shift();if(r instanceof Error)throw r;return r;}};
- let source=fs.readFileSync('booking.js','utf8').replace(/^import[^\n]+\n/,'');source=source.replace(/init\(\)\.catch\(e=>message\(e.message\)\);\s*$/,'');
+ let source=fs.readFileSync('booking.js','utf8').replace(/^import[^\n]+\n/,'');source=source.replace(/init\(\)\.catch\([^\n]+\);\s*$/,'');
  const c=vm.createContext({createClient:()=>db,document:{querySelector:$},location:{search:''},URLSearchParams,sessionStorage:{removeItem:key=>removed.push(key)},console});vm.runInContext(source,c);vm.runInContext("requestToken='stable-token';requestTokenKey='receipt-key';activeDraftKey='draft-key';",c);
  return {calls,elements,removed,submit:()=>handlers['#requestForm:submit']({preventDefault(){}})};
 }
