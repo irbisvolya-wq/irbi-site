@@ -103,6 +103,7 @@ $("#interestForm")?.addEventListener("submit", async (event) => {
   const button = form.querySelector('button[type="submit"]');
   const success = $("#interestSuccess");
   const status = $("#interestStatus");
+  if (button.disabled) return;
   const payload = {
     name: $("#interestName").value.trim(),
     contact: $("#interestContact").value.trim(),
@@ -114,7 +115,13 @@ $("#interestForm")?.addEventListener("submit", async (event) => {
     requestId: form.dataset.requestId || crypto.randomUUID()
   };
   if (!payload.privacyAccepted) { status.textContent = "Підтвердіть ознайомлення з умовами обробки даних."; return; }
+  const signature = JSON.stringify({ ...payload, requestId: undefined });
+  if (form.dataset.requestPayload && form.dataset.requestPayload !== signature) {
+    status.textContent = "Попередня спроба не підтверджена. Відновіть попередні дані та повторіть надсилання, щоб уникнути дублювання.";
+    return;
+  }
   form.dataset.requestId = payload.requestId;
+  form.dataset.requestPayload = signature;
   button.disabled = true;
   status.textContent = "Надсилаємо заявку…";
   try {
@@ -122,10 +129,13 @@ $("#interestForm")?.addEventListener("submit", async (event) => {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
     });
     if (!response.ok) throw new Error("Не вдалося зберегти заявку");
+    const result = await response.json();
+    if (result.ok !== true || !result.id) throw new Error("Сервер не підтвердив збереження");
     success.hidden = false;
     status.textContent = "";
     form.reset();
     delete form.dataset.requestId;
+    delete form.dataset.requestPayload;
     window.setTimeout(() => { success.hidden = true; }, 6000);
   } catch {
     status.textContent = "Заявку не вдалося надіслати. Спробуйте ще раз пізніше.";
