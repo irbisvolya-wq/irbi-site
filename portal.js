@@ -1,3 +1,4 @@
+import {nextStep,readableError,issueCategories,issueStatuses,photoPurposes,mountConnectionNotice} from "/workplace-copy.js?v=20261217-1";
 import {mountBookingChanges} from "/booking-changes.js?v=20261125-1";
 import {loadVisibleOrders} from "/order-list.js?v=20261125-2";
 import {jobDetails} from "/job-details.js?v=20261119-1";
@@ -5,6 +6,7 @@ import {loadScheduleBookings} from "/schedule.js?v=20261119-1";
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2.95.0";
 const supabase=createClient("https://xcfbzlyososeetbnrvhf.supabase.co","sb_publishable_FeIEDPRGGRrp42q6mT3ACA_JvHSrhS1",{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const $=s=>document.querySelector(s);
+mountConnectionNotice();
 const statusLabels={pending:"Очікує підтвердження",confirmed:"Підтверджено",assigned:"Призначено клінера",accepted:"Клінер прийняв",en_route:"Клінер у дорозі",arrived:"Клінер на місці",in_progress:"Виконується",completed:"Завершено",cancelled:"Скасовано",canceled:"Скасовано"};
 let mode="login";
 let recovering=false;
@@ -161,10 +163,11 @@ async function staffPanel(role,user,orders){
  panel.replaceChildren();panel.classList.remove("hidden");
  const h=document.createElement("h2");h.textContent=role==="cleaner"?"Завдання клінера":"Координація замовлень";panel.append(h);await renderSchedule(role,user,orders,panel);
  let cleaners=[];if(role!=="cleaner"){const r=await supabase.from("profiles").select("id,full_name").eq("role","cleaner");cleaners=r.data||[];}
- if(!orders.length){const p=document.createElement("p");p.textContent="Немає замовлень.";panel.append(p);}
+ if(!orders.length){const p=document.createElement("p");p.textContent=role==="cleaner"?"Вам ще не призначено замовлень. Перевірте свій графік нижче та оновіть замовлення пізніше.":"Робочих замовлень поки немає. Попередні контакти доступні в розділі «Попередні звернення».";panel.append(p);}
  for(const b of orders){
  const block=document.createElement("div");block.style.cssText="border:1px solid #ddd;padding:15px;margin:10px 0;border-radius:10px";
  const title=document.createElement("h3");title.textContent=b.id.slice(0,8)+" · "+(statusLabels[b.status]||b.status);block.append(title);if(["pending","confirmed"].includes(b.status)&&b.scheduled_at&&new Date(b.scheduled_at)<new Date()){const overdue=document.createElement("p");overdue.className="notice";overdue.setAttribute("role","status");overdue.textContent="Потрібна увага: бажаний час заявки вже минув. Узгодьте з клієнтом новий час перед підтвердженням.";block.append(overdue);}
+ const nextHint=document.createElement("p");nextHint.className="notice";nextHint.textContent=nextStep(role,b.status);block.append(nextHint);
  const detail=document.createElement("div");detail.className="notice";detail.style.overflowWrap="anywhere";
 const fields=jobDetails(b,role);for(const [key,value] of fields){const row=document.createElement("p");row.style.margin="4px 0";const strong=document.createElement("strong");strong.textContent=key+": ";row.append(strong,document.createTextNode(String(value)));detail.append(row);}block.append(detail);
 const info=document.createElement("p");info.setAttribute("role","status");block.append(info);
@@ -173,14 +176,14 @@ const info=document.createElement("p");info.setAttribute("role","status");block.
  }
  if(role!=="cleaner"&&b.status==="confirmed"&&!b.assigned_cleaner_id){
  const select=document.createElement("select");for(const c of cleaners){const o=document.createElement("option");o.value=c.id;o.textContent=c.full_name||c.id.slice(0,8);select.append(o);}if(b.assigned_cleaner_id)select.value=b.assigned_cleaner_id;
- const assign=document.createElement("button");assign.className="btn btn-secondary";assign.textContent="Призначити";assign.disabled=!cleaners.length||!b.duration_minutes||b.status==="pending";assign.onclick=()=>action(b.id,"assign",select.value,info);block.append(select,assign);
+ const assign=document.createElement("button");assign.className="btn btn-secondary";assign.textContent="Призначити";assign.disabled=!cleaners.length||!b.duration_minutes||b.status==="pending";assign.onclick=()=>action(b.id,"assign",select.value,info);select.setAttribute("aria-label","Виконавець замовлення "+b.id.slice(0,8));block.append(select,assign);if(!cleaners.length){const message=document.createElement("p");message.textContent="Немає доступних профілів клінерів. Адміністратор має додати виконавця в розділі «Персонал і виплати».";block.append(message);}else if(!b.duration_minutes){const message=document.createElement("p");message.textContent="Спочатку задайте планову тривалість через «Узгодити час і вартість».";block.append(message);}
  }
  const next=statusNext[b.status];if(next){const btn=document.createElement("button");btn.className="btn btn-primary";btn.textContent=next[1];btn.onclick=()=>action(b.id,next[0],null,info);block.append(btn);}
  if(role!=="cleaner"&&b.status==="confirmed"&&!b.assigned_cleaner_id){
  const featureButton=document.createElement("button");featureButton.className="btn btn-secondary";featureButton.textContent="Налаштувати об’єкт";featureButton.style.margin="8px";featureButton.onclick=()=>showFeatures(b,block,info);block.append(featureButton);
  }
- if(role!=="cleaner"){const consent=document.createElement("button");consent.className="btn btn-secondary";consent.style.margin="8px";consent.textContent=b.photo_consent?"Скасувати згоду на фото":"Зафіксувати згоду на фото";consent.onclick=async()=>{if(!confirm(b.photo_consent?"Клієнт відкликав згоду на подальшу фотофіксацію?":"Ви отримали явну згоду клієнта на фотофіксацію об'єкта?"))return;const {error}=await supabase.rpc("irbi_photo_consent",{p_booking:b.id,p_consent:!b.photo_consent});if(error)info.textContent=error.message;else await render();};block.append(consent);}
- const photos=document.createElement("button");photos.className="btn btn-secondary";photos.style.margin="8px";photos.textContent="Фото";photos.onclick=()=>showPhotos(b,block,info);block.append(photos);
+ if(role!=="cleaner"){const consent=document.createElement("button");consent.className="btn btn-secondary";consent.style.margin="8px";consent.textContent=b.photo_consent?"Скасувати згоду на фото":"Зафіксувати згоду на фото";consent.onclick=async()=>{if(!confirm(b.photo_consent?"Клієнт відкликав згоду на подальшу фотофіксацію?":"Ви отримали явну згоду клієнта на фотофіксацію об'єкта?"))return;const {error}=await supabase.rpc("irbi_photo_consent",{p_booking:b.id,p_consent:!b.photo_consent});if(error)info.textContent=readableError(error);else await render();};block.append(consent);}
+ const photos=document.createElement("button");photos.className="btn btn-secondary";photos.style.margin="8px";photos.textContent="Фото";photos.onclick=()=>showPhotos(b,block,info,role);block.append(photos);
  const review=document.createElement("button");review.className="btn btn-secondary";review.style.margin="8px";review.textContent="Інциденти";review.onclick=()=>showIssues(b.id,role,block,info);block.append(review);
  const issueButton=document.createElement("button");issueButton.className="btn btn-secondary";issueButton.textContent="Повідомити про проблему";issueButton.style.margin="8px";issueButton.onclick=()=>showIssue(b.id,block,info);block.append(issueButton);
  const checklist=document.createElement("button");checklist.className="btn btn-secondary";checklist.textContent="Чек-лист";checklist.style.margin="8px";checklist.onclick=()=>showChecklist(b.id,block,info);block.append(checklist);
@@ -205,7 +208,7 @@ async function showChecklist(id,block,info){
  const prev=block.querySelector(".items");if(prev){prev.remove();return;}
  const holder=document.createElement("div");holder.className="items";holder.style.marginTop="12px";block.append(holder);
  const {data,error}=await supabase.from("booking_checklist_items").select("id,section,label,is_done,is_required,resolution,resolution_reason").eq("booking_id",id).order("sort_order");
- if(error){info.textContent=error.message;holder.remove();return;}
+ if(error){info.textContent=readableError(error);holder.remove();return;}
  if(!data?.length){holder.textContent="Чек-лист ще не сформовано. Виберіть тип послуги та призначте клінера.";return;}
  const completed=data.filter(x=>x.resolution!=="pending").length;
  const summary=document.createElement("p");summary.textContent="Опрацьовано "+completed+" із "+data.length+" пунктів";holder.append(summary);
@@ -220,7 +223,7 @@ async function showChecklist(id,block,info){
  const btn=document.createElement("button");btn.className="btn btn-secondary";btn.textContent="Зберегти пункт";btn.style.margin="5px";btn.onclick=async()=>{
   if(select.value==="pending"){info.textContent="Оберіть результат роботи.";return;}
   btn.disabled=true;const {error}=await supabase.rpc("irbi_checklist_resolve",{p_item:item.id,p_resolution:select.value,p_reason:reason.value.trim()||null});
-  if(error){info.textContent="Помилка: "+error.message;}else{info.textContent="Пункт збережено.";holder.remove();await showChecklist(id,block,info);}
+  if(error){info.textContent=readableError(error);}else{info.textContent="Пункт збережено.";holder.remove();await showChecklist(id,block,info);}
   btn.disabled=false;
  };
  row.append(select,reason,btn);holder.append(row);
@@ -241,7 +244,7 @@ function showFeatures(booking,block,info){
  }
  const save=document.createElement("button");save.className="btn btn-primary";save.textContent="Зберегти характеристики";save.onclick=async()=>{
  const features={};for(const [key,select] of Object.entries(fields)){if(select.value!=="unknown")features[key]=select.value==="true";}
- save.disabled=true;const {error}=await supabase.rpc("irbi_staff_set_features",{p_booking:booking.id,p_features:features});if(error){info.textContent="Помилка: "+error.message;}else{info.textContent="Характеристики збережено.";await render();}save.disabled=false;
+ save.disabled=true;const {error}=await supabase.rpc("irbi_staff_set_features",{p_booking:booking.id,p_features:features});if(error){info.textContent=readableError(error);}else{info.textContent="Характеристики збережено.";await render();}save.disabled=false;
  };container.append(save);block.append(container);
 }
 function showIssue(bookingId,block,info){
@@ -253,29 +256,31 @@ function showIssue(bookingId,block,info){
  const description=document.createElement("textarea");description.rows=3;description.maxLength=2000;description.placeholder="Опишіть, що сталося (мінімум 8 символів)";description.style.cssText="display:block;width:100%;margin:10px 0";holder.append(description);
  const btn=document.createElement("button");btn.className="btn btn-primary";btn.textContent="Передати координатору";btn.onclick=async()=>{
  btn.disabled=true;const {error}=await supabase.rpc("irbi_report_issue",{p_booking:bookingId,p_category:select.value,p_description:description.value.trim()});
- if(error){info.textContent="Помилка: "+error.message;btn.disabled=false;}else{info.textContent="Повідомлення збережено.";holder.remove();}
+ if(error){info.textContent=readableError(error);btn.disabled=false;}else{info.textContent="Повідомлення збережено.";holder.remove();}
  };holder.append(btn);block.append(holder);
 }
 
-async function showPhotos(b,block,info){
+async function showPhotos(b,block,info,role){
  const old=block.querySelector(".photos-panel");if(old){old.remove();return;}
  const container=document.createElement("div");container.className="photos-panel notice";block.append(container);
  const title=document.createElement("h4");title.textContent="Фото замовлення";container.append(title);
  if(!b.photo_consent){const p=document.createElement("p");p.textContent="Фотозйомка вимкнена: необхідна згода клієнта.";container.append(p);return;}
  const {data:list,error}=await supabase.from("booking_photos").select("id,object_path,caption,purpose").eq("booking_id",b.id).order("created_at",{ascending:false});
- if(error){info.textContent=error.message;return;}
- for(const photo of list||[]){const item=document.createElement("div");item.style.margin="8px";const btn=document.createElement("button");btn.className="btn btn-secondary";btn.textContent="Переглянути: "+photo.purpose;btn.onclick=async()=>{const {data,error}=await supabase.storage.from("irbi-job-photos").createSignedUrl(photo.object_path,60);if(error){info.textContent=error.message;return;}window.open(data.signedUrl,"_blank","noopener,noreferrer");};item.append(btn);container.append(item);}
- const file=document.createElement("input");file.type="file";file.accept="image/jpeg,image/png,image/webp";container.append(file);
+ if(error){info.textContent=readableError(error);return;}
+ for(const photo of list||[]){const item=document.createElement("div");item.style.margin="8px";const btn=document.createElement("button");btn.className="btn btn-secondary";btn.textContent="Переглянути: "+(photoPurposes[photo.purpose]||"Фото");btn.onclick=async()=>{const {data,error}=await supabase.storage.from("irbi-job-photos").createSignedUrl(photo.object_path,60);if(error){info.textContent=readableError(error);return;}window.open(data.signedUrl,"_blank","noopener,noreferrer");};item.append(btn);container.append(item);}
+ if(!list?.length){const empty=document.createElement("p");empty.textContent="Фото до цього замовлення ще не додано.";container.append(empty);}
+ if(role!=="cleaner"||!["arrived","in_progress"].includes(b.status)){const hint=document.createElement("p");hint.textContent="Завантаження доступне призначеному клінеру на етапі «На місці» або «Виконується». Тут можна переглядати вже додані фото.";container.append(hint);return;}
+ const file=document.createElement("input");file.type="file";file.setAttribute("aria-label","Фото замовлення");file.accept="image/jpeg,image/png,image/webp";container.append(file);
  const kind=document.createElement("select");for(const [v,t] of [["before","До"],["after","Після"],["issue","Проблема"],["other","Інше"]]){const o=document.createElement("option");o.value=v;o.textContent=t;kind.append(o);}container.append(kind);
  const caption=document.createElement("input");caption.placeholder="Короткий опис";caption.maxLength=500;container.append(caption);
  const send=document.createElement("button");send.className="btn btn-primary";send.textContent="Завантажити фото";send.onclick=async()=>{
  const image=file.files?.[0];if(!image||image.size>10*1024*1024||!["image/jpeg","image/png","image/webp"].includes(image.type)){info.textContent="Оберіть JPG, PNG або WebP до 10 МБ.";return;}
  send.disabled=true;const ext=image.type==="image/jpeg"?"jpg":image.type==="image/png"?"png":"webp";const path=b.id+"/"+crypto.randomUUID()+"."+ext;
  const upload=await supabase.storage.from("irbi-job-photos").upload(path,image,{contentType:image.type,upsert:false});
- if(upload.error){info.textContent=upload.error.message;send.disabled=false;return;}
+ if(upload.error){info.textContent=readableError(upload.error,"Не вдалося завантажити фото. Перевірте інтернет, згоду на фото та статус замовлення.");send.disabled=false;return;}
  const record=await supabase.rpc("irbi_register_photo",{p_booking:b.id,p_path:path,p_purpose:kind.value,p_caption:caption.value,p_issue:null});
- if(record.error){info.textContent="Фото завантажено, але реєстрація не завершена: "+record.error.message;send.disabled=false;return;}
- container.remove();await showPhotos(b,block,info);send.disabled=false;
+ if(record.error){info.textContent="Файл завантажено, але прив’язка до замовлення не підтверджена. Оновіть фото та зверніться до координатора перед повторним завантаженням.";send.disabled=false;return;}
+ container.remove();await showPhotos(b,block,info,role);send.disabled=false;
  };container.append(send);
 }
 async function showIssues(bookingId,role,block,info){
@@ -283,11 +288,11 @@ async function showIssues(bookingId,role,block,info){
  const container=document.createElement("div");container.className="review-panel notice";block.append(container);
  const h=document.createElement("h4");h.textContent="Звернення за замовленням";container.append(h);
  const {data,error}=await supabase.from("booking_issues").select("id,category,description,status,resolution_kind,resolution_note").eq("booking_id",bookingId).order("created_at",{ascending:false});
- if(error){container.textContent="Помилка: "+error.message;return;}
+ if(error){container.textContent=readableError(error);return;}
  if(!data?.length){const t=document.createElement("p");t.textContent="Поки немає зареєстрованих проблем.";container.append(t);}
  for(const issue of data||[]){
  const item=document.createElement("div");item.style.cssText="padding:10px;border-bottom:1px solid #ddd";
- const title=document.createElement("strong");title.textContent=issue.category+" · "+issue.status;item.append(title);
+ const title=document.createElement("strong");title.textContent=(issueCategories[issue.category]||"Інше")+" · "+(issueStatuses[issue.status]||"Оновіть дані");item.append(title);
  const description=document.createElement("p");description.textContent=issue.description;item.append(description);
  if(issue.resolution_note){const note=document.createElement("p");note.textContent="Рішення: "+issue.resolution_note;item.append(note);}
  if(role==="dispatcher"||role==="admin"){
@@ -295,7 +300,7 @@ async function showIssues(bookingId,role,block,info){
  if(target){const type=document.createElement("select");for(const [v,t] of [["reclean","Повторне прибирання"],["partial_refund","Часткове повернення"],["discount","Знижка"],["no_compensation","Без компенсації"],["other","Інше"]]){const o=document.createElement("option");o.value=v;o.textContent=t;type.append(o);}
  const reason=document.createElement("textarea");reason.placeholder="Обґрунтування рішення";reason.rows=2;
  if(target==="resolved")item.append(type,reason);
- const button=document.createElement("button");button.className="btn btn-secondary";button.textContent=target==="in_review"?"Взяти в роботу":target==="resolved"?"Зафіксувати рішення":"Закрити";button.onclick=async()=>{button.disabled=true;const {error}=await supabase.rpc("irbi_review_issue",{p_issue:issue.id,p_status:target,p_resolution:target==="resolved"?type.value:null,p_note:target==="resolved"?reason.value:null});if(error){info.textContent=error.message;button.disabled=false;}else{container.remove();await showIssues(bookingId,role,block,info);}};item.append(button);}
+ const button=document.createElement("button");button.className="btn btn-secondary";button.textContent=target==="in_review"?"Взяти в роботу":target==="resolved"?"Зафіксувати рішення":"Закрити";button.onclick=async()=>{button.disabled=true;const {error}=await supabase.rpc("irbi_review_issue",{p_issue:issue.id,p_status:target,p_resolution:target==="resolved"?type.value:null,p_note:target==="resolved"?reason.value:null});if(error){info.textContent=readableError(error);button.disabled=false;}else{container.remove();await showIssues(bookingId,role,block,info);}};item.append(button);}
  }
  container.append(item);
  }
@@ -315,7 +320,7 @@ async function renderSchedule(role,user,orders,root){
  const table=document.createElement("table");table.className="portal-table";
  const head=document.createElement("thead");const hr=document.createElement("tr");for(const name of ["Дата / час","Клінер","Подія"]){const c=document.createElement("th");c.textContent=name;hr.append(c);}head.append(hr);table.append(head);
  const tbody=document.createElement("tbody");const records=[];
- for(const order of events){records.push({time:order.scheduled_at,person:staff.find(x=>x.id===order.assigned_cleaner_id)?.full_name||"Не призначено",label:"Уборка "+order.id.slice(0,8)+" · "+order.status+(order.duration_minutes?" · "+order.duration_minutes+" хв":"")});}
+ for(const order of events){records.push({time:order.scheduled_at,person:staff.find(x=>x.id===order.assigned_cleaner_id)?.full_name||"Не призначено",label:"Прибирання "+order.id.slice(0,8)+" · "+(statusLabels[order.status]||order.status)+(order.duration_minutes?" · "+order.duration_minutes+" хв":"")});}
  for(const shift of shifts||[]){if(role==="cleaner"&&shift.cleaner_id!==user.id)continue;records.push({time:shift.starts_at,person:staff.find(x=>x.id===shift.cleaner_id)?.full_name||"Клінер",label:(shift.availability_type==="unavailable"?"Недоступний":"Доступний")+" до "+new Date(shift.ends_at).toLocaleString("uk-UA")});}
  records.sort((a,b)=>new Date(a.time)-new Date(b.time));
  for(const event of records){const tr=document.createElement("tr");for(const text of [new Date(event.time).toLocaleString("uk-UA"),event.person,event.label]){const td=document.createElement("td");td.textContent=text;tr.append(td);}tbody.append(tr);}table.append(tbody);box.append(table);
