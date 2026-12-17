@@ -35,6 +35,7 @@ function hide(){
  $("#customerProfilePanel").classList.add("hidden");
  $("#customerHistoryPanel").classList.add("hidden");
  $("#customerHistory").replaceChildren();
+ $("#customerProfileName").value="";$("#customerProfilePhone").value="";$("#customerProfileMessage").textContent="";
 }
 async function loadHistory(userId){
  const version=++historyLoadVersion;
@@ -43,7 +44,7 @@ async function loadHistory(userId){
  .select("id,service_type,status,scheduled_at,rooms,bathrooms,area_m2,property_type,address,apartment,entrance,floor,access_notes,contact_phone,total,frequency,cleaning_features,created_at,cancellation_reason,duration_minutes,scheduled_end_at")
  .eq("customer_id",userId).order("created_at",{ascending:false}).limit(100);
  if(version!==historyLoadVersion)return;
- if(error){note("Не вдалося завантажити історію: "+error.message);return;}
+ if(error){$("#customerHistory").replaceChildren();note("Не вдалося завантажити історію. Перевірте з’єднання та повторіть спробу.");return;}
  const root=$("#customerHistory");root.replaceChildren();
  if(!data?.length){note("Заявок поки немає.");return;}
  note("Показано до 100 останніх заявок.");
@@ -136,5 +137,8 @@ $("#customerProfileForm").addEventListener("submit",async e=>{
  }catch{$("#customerProfileMessage").textContent="Не вдалося зберегти контакти. Перевірте з’єднання та повторіть спробу.";}
  finally{button.disabled=false;}
 });
-db.auth.onAuthStateChange(()=>setTimeout(()=>loadCustomer().catch(e=>note(e.message)),0));
-loadCustomer().catch(e=>note(e.message));
+const refreshHistory=document.createElement("button");refreshHistory.type="button";refreshHistory.className="btn btn-secondary";refreshHistory.textContent="Оновити історію";$("#customerHistoryMessage").before(refreshHistory);
+async function refreshCustomer(){try{await loadCustomer();}catch{note("Не вдалося завантажити дані. Перевірте з’єднання та повторіть спробу.");}}
+refreshHistory.onclick=async()=>{if(refreshHistory.disabled)return;refreshHistory.disabled=true;try{await refreshCustomer();}finally{refreshHistory.disabled=false;}};
+db.auth.onAuthStateChange((event)=>{if(event==="TOKEN_REFRESHED")return;if(event==="SIGNED_OUT"){++customerLoadVersion;signedIn=false;hide();}setTimeout(()=>void refreshCustomer(),0);});
+void refreshCustomer();
