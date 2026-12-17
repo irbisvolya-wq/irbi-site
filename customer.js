@@ -1,3 +1,4 @@
+import {nextStep,readableError} from "/workplace-copy.js?v=20261217-1";
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2.95.0";
 const db=createClient("https://xcfbzlyososeetbnrvhf.supabase.co","sb_publishable_FeIEDPRGGRrp42q6mT3ACA_JvHSrhS1");
 const $=s=>document.querySelector(s);
@@ -46,7 +47,7 @@ async function loadHistory(userId){
  if(version!==historyLoadVersion)return;
  if(error){$("#customerHistory").replaceChildren();note("Не вдалося завантажити історію. Перевірте з’єднання та повторіть спробу.");return;}
  const root=$("#customerHistory");root.replaceChildren();
- if(!data?.length){note("Заявок поки немає.");return;}
+ if(!data?.length){note("Заявок ще немає. Натисніть «Створити запит», щоб обрати прибирання, дату й адресу.");return;}
  note("Показано до 100 останніх заявок.");
  for(const b of data){
   const article=document.createElement("article");article.id="order-"+b.id;article.style.cssText="border:1px solid #d6e5dc;border-radius:12px;padding:14px;margin:12px 0";
@@ -54,6 +55,7 @@ async function loadHistory(userId){
   const summary=document.createElement("summary");summary.style.cursor="pointer";
   summary.textContent=(services[b.service_type]||b.service_type||"Прибирання")+" · "+date(b.scheduled_at)+" · "+(labels[b.status]||b.status)+" · "+money(b.total);
   details.append(summary);
+  const nextHint=document.createElement("p");nextHint.className="notice";nextHint.textContent=nextStep("customer",b.status);details.append(nextHint);
   const body=document.createElement("div");body.className="notice";
   field(body,"Номер",b.id.slice(0,8));
   field(body,"Статус",labels[b.status]||b.status);
@@ -104,7 +106,7 @@ async function loadHistory(userId){
    const version=++chatRefreshVersion;
    const {data,error}=await db.from("irbi_booking_messages").select("sender_id,audience,body,created_at").eq("booking_id",b.id).order("created_at",{ascending:false}).limit(100);
    if(version!==chatRefreshVersion)return;
-   if(error){chatStatus.textContent=error.message;return;}
+   if(error){chatStatus.textContent=readableError(error,"Не вдалося завантажити переписку. Закрийте й відкрийте заявку, щоб повторити спробу.");return;}
    history.replaceChildren();chatStatus.textContent=data?.length?"":"Повідомлень ще немає.";
    for(const m of (data||[]).reverse()){const p=document.createElement("p");p.style.cssText="padding:9px;border-radius:8px;background:#eaf4ed;margin:8px 0";p.textContent=(m.audience==="staff"?"Ви":"Команда IRBI")+" · "+date(m.created_at)+" — "+m.body;history.append(p);}
   }
