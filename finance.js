@@ -5,7 +5,7 @@ const db=createClient("https://xcfbzlyososeetbnrvhf.supabase.co","sb_publishable
 const $=selector=>document.querySelector(selector);
 const money=v=>new Intl.NumberFormat("uk-UA",{maximumFractionDigits:2}).format(Number(v||0));
 let currentUser=null;
-let monthlyRequest=0;
+let monthlyRequest=0,financeRequest=0,journalRequest=0;
 const monthlyMetrics=["monthJobs","monthSales","monthCash","monthDirect","monthFixed","monthResult","unitRevenue","unitDirect","unitContribution","unitOverhead","unitResult","unitMargin"];
 const today=new Date();
 const isoLocalDate=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
@@ -14,14 +14,21 @@ $("#operatingDate").value=isoLocalDate(today);
 function message(text){$("#message").textContent=text;}
 function cell(tr,value){const td=document.createElement("td");td.textContent=String(value);tr.append(td);}
 async function render(){
+ const request=++financeRequest;++monthlyRequest;++journalRequest;
  currentUser=null;$("#content").classList.add("hide");
+ for(const id of ["revenue","paid","costs","contribution",...monthlyMetrics])$("#"+id).textContent="—";
+ for(const id of ["rows","booking","operatingRows","directExpenseRows"])$("#"+id).replaceChildren();
  const {data:{user},error:ue}=await db.auth.getUser();
+ if(request!==financeRequest)return;
  if(ue||!user){message("Увійдіть через кабінет IRBI.");return;}
  const {data:profile,error:pe}=await db.from("profiles").select("role").eq("id",user.id).maybeSingle();
+ if(request!==financeRequest)return;
  if(pe||profile?.role!=="admin"){message("Фінансова інформація доступна лише адміністратору IRBI.");return;}
- currentUser=user;$("#content").classList.remove("hide");
+ currentUser=user;
  const {data,error}=await db.from("irbi_booking_finance").select("booking_id,scheduled_at,status,booked_revenue,paid_revenue,material_cost,labor_cost,other_cost,planned_contribution,planned_margin_pct,missing_labor_amount,not_final").order("scheduled_at",{ascending:false}).limit(200);
- if(error){message("Помилка отримання звіту: "+error.message);return;}
+ if(request!==financeRequest)return;
+ $("#content").classList.remove("hide");
+ if(error){$("#expenseForm").querySelector("button").disabled=true;message("Не вдалося отримати звіт. Оновіть фінанси.");return;}
  const orders=data||[];
  let revenue=0,paid=0,costs=0,contrib=0;
  $("#rows").replaceChildren();$("#booking").replaceChildren();
@@ -39,6 +46,7 @@ async function render(){
  $("#costs").textContent=money(costs);$("#contribution").textContent=money(contrib);
  message(orders.length?"Фінансовий звіт завантажено. Підсумки охоплюють лише показані замовлення.":"Замовлень поки немає.");
  await renderMonthly();
+ if(request!==financeRequest)return;
  $("#expenseForm").querySelector("button").disabled=!orders.length;
  restoreExpenseDrafts();
 }
@@ -117,11 +125,13 @@ $("#expenseForm").addEventListener("submit",async e=>{
 });
 const expenseCategories={rent:"Оренда",marketing:"Реклама",software:"Програмні сервіси",communications:"Зв’язок",administration:"Адміністративні",tax:"Податки",other:"Інше",transport:"Транспорт",equipment:"Використання обладнання"};
 async function renderExpenseJournal(){
+ const request=++journalRequest;
  const status=$("#journalStatus");status.textContent="Завантаження журналу…";
  const results=await Promise.all([
   db.from("operating_expenses").select("expense_date,category,amount,description").order("expense_date",{ascending:false}).limit(100),
   db.from("booking_expenses").select("booking_id,created_at,category,amount,description").order("created_at",{ascending:false}).limit(100)
  ]);
+ if(request!==journalRequest||!currentUser)return;
  for(const [index,result] of results.entries()){
   const root=$(index===0?"#operatingRows":"#directExpenseRows");root.replaceChildren();
   if(result.error){const tr=document.createElement("tr");cell(tr,"Журнал недоступний. Оновіть сторінку.");root.append(tr);continue;}
@@ -134,7 +144,8 @@ async function renderExpenseJournal(){
  status.textContent=results.some(r=>r.error)?"Частину журналу не вдалося завантажити.":"У кожному журналі показано до 100 останніх записів за весь час. Місячні підсумки вище рахуються окремо за обраний місяць.";
 }
 $("#refreshFinance").addEventListener("click",async event=>{const button=event.currentTarget;if(button.disabled)return;button.disabled=true;try{await render();}catch{message("Не вдалося оновити звіт. Перевірте з’єднання.");}finally{button.disabled=false;}});
-render().catch(e=>message("Помилка: "+e.message));
+db.auth.onAuthStateChange((event)=>{if(event==="SIGNED_OUT"){++financeRequest;++monthlyRequest;++journalRequest;currentUser=null;$("#content").classList.add("hide");for(const id of ["rows","booking","operatingRows","directExpenseRows"])$("#"+id).replaceChildren();for(const id of ["revenue","paid","costs","contribution",...monthlyMetrics])$("#"+id).textContent="—";message("Увійдіть через кабінет IRBI.");}});
+render().catch(()=>message("Не вдалося завантажити фінанси. Перевірте з’єднання."));
 function restoreExpenseDrafts(){
  let restored=false;
  for(const [table,fields] of [["operating_expenses",{operatingDate:"expense_date",operatingCategory:"category",operatingAmount:"amount",operatingDescription:"description"}],["booking_expenses",{booking:"booking_id",category:"category",amount:"amount",description:"description"}]]){
