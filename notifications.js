@@ -23,7 +23,7 @@ async function refresh(){
  $("#notificationStatus").textContent="Завантажуємо сповіщення…";
  const {data,error}=await db.from("irbi_notifications").select("id,booking_id,title,body,event_type,read_at,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(100);
  if(version!==refreshVersion)return;
- if(error){$("#notificationStatus").textContent="Не вдалося завантажити: "+error.message;return;}
+ if(error){$("#notificationStatus").textContent="Не вдалося завантажити сповіщення. Перевірте інтернет і натисніть «Оновити сповіщення».";return;}
  $("#notificationRows").replaceChildren();
  const unread=(data||[]).filter(x=>!x.read_at).length;
  $("#unreadCount").textContent=unread?"("+unread+" нових)":"";
@@ -50,6 +50,6 @@ async function refresh(){
  }
  }catch{if(version===refreshVersion)$("#notificationStatus").textContent="Не вдалося завантажити сповіщення. Повторіть спробу.";}
 }
-$("#refreshNotifications").addEventListener("click",()=>refresh().catch(e=>$("#notificationStatus").textContent=e.message));
+$("#refreshNotifications").addEventListener("click",()=>refresh().catch(()=>$("#notificationStatus").textContent="Не вдалося оновити сповіщення. Перевірте інтернет і повторіть спробу."));
 db.auth.onAuthStateChange(()=>{++refreshVersion;clearInbox();setTimeout(()=>refresh(),0);});
-refresh().catch(e=>$("#notificationStatus").textContent=e.message);
+refresh().catch(()=>$("#notificationStatus").textContent="Не вдалося оновити сповіщення. Перевірте інтернет і повторіть спробу.");
