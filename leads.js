@@ -1,4 +1,5 @@
-import {loadLeadPage,leadActions,leadStatuses} from '/leads-data.js?v=20261125-1';
+import {quoteDetailFields} from "/quote-details.js?v=20261219-5";
+import {loadLeadPage,leadActions,leadStatuses} from '/leads-data.js?v=20261219-5';
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.95.0';
 const db=createClient('https://xcfbzlyososeetbnrvhf.supabase.co','sb_publishable_FeIEDPRGGRrp42q6mT3ACA_JvHSrhS1');
 const $=s=>document.querySelector(s);
@@ -38,6 +39,7 @@ function draw(){
   card.append(node('p','Послуга: '+(services[lead.service_code]||'Не вказано')+(lead.rooms?' · кімнат: '+lead.rooms:'')));
   card.append(node('p','Згода на обробку даних: '+(lead.privacy_notice_accepted?'Так':'Ні')+' · Рекламна згода: '+(lead.marketing_consent?'Так':'Ні')));
   card.append(node('p','Синхронізація з CRM: '+({pending:'Очікує підтвердження',synced:'Позначено синхронізованим',failed:'Помилка синхронізації'}[lead.sync_status]||'Невідомо')));
+  if(lead.request_details){const details=node('details');details.append(node('summary','Повний запит на індивідуальну оцінку'));details.append(node('p','Ціна потребує узгодження. Цей запит не є бронюванням.'));for(const [label,value] of quoteDetailFields(lead.request_details))details.append(node('p',label+': '+value));card.append(details);}
   if(lead.processing_note)card.append(node('p','Остання нотатка: '+lead.processing_note));
   const actions=node('div');actions.className='actions';
   for(const action of leadActions(lead,role,currentUser.id)){const button=node('button',action==='take'&&lead.processing_status!=='new'?'Взяти / повернути в роботу':actionLabels[action]);button.type='button';button.className='btn btn-secondary';button.onclick=()=>showForm(lead,action,card);actions.append(button);}

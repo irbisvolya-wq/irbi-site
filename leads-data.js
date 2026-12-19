@@ -5,7 +5,7 @@ export function leadActions(lead,role,userId){
  const own=lead.processing_owner===userId;
  if(lead.processing_owner&&!own&&role!=='admin')return [];
  if(!own)return ['take'];
- if(lead.processing_status==='in_progress')return ['note','notify','close'];
+ if(lead.processing_status==='in_progress')return lead.request_details?['note','close']:['note','notify','close'];
  if(lead.processing_status==='notified')return ['take','close'];
  return ['take'];
 }

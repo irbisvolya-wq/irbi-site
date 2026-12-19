@@ -1,4 +1,4 @@
-import {servicePricing as pricing,addonPrices} from "/pricing.js?v=20261219-2";
+import {servicePricing as pricing,addonPrices,loadPriceCatalog,isPriceCatalogReady} from "/pricing.js?v=20261219-5";
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
 
@@ -17,6 +17,7 @@ function formatMoney(value) {
 }
 
 function calculate() {
+  if(!isPriceCatalogReady()){totalPrice.textContent="Ціни недоступні";summaryWarning.textContent="Не вдалося отримати актуальний прайс. Оновіть ціни кнопкою нижче.";return;}
   const service = pricing[serviceType.value];
   const roomCount = Number(rooms.value);
   let base = service.prices[roomCount];
@@ -121,7 +122,7 @@ function validPending(value) {
     && typeof value.contact === "string" && value.contact.length <= 255
     && (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.contact) || /^\+?[0-9 ()-]{9,20}$/.test(value.contact))
     && value.privacyAccepted === true && typeof value.marketingConsent === "boolean"
-    && Object.hasOwn(pricing, value.service) && Number.isInteger(value.rooms) && value.rooms >= 1 && value.rooms <= 4
+    && ["regular","general","move","repair"].includes(value.service) && Number.isInteger(value.rooms) && value.rooms >= 1 && value.rooms <= 4
     && value.website === "";
 }
 function storePendingInterest() {
@@ -228,14 +229,22 @@ $("#interestForm")?.addEventListener("submit", async (event) => {
   }
 });
 
-calculate();
-
-// Keep the visible price table in sync with the calculator catalog.
-for(const row of document.querySelectorAll('[data-price-service]')){
- const service=pricing[row.dataset.priceService];
- const cells=row.querySelectorAll('td');
- if(!service)continue;
- for(let room=1;room<=4;room++)cells[room].textContent=service.prices[room]==null?'індивідуально':(row.dataset.priceService==='repair'?'від ':'')+formatMoney(service.prices[room]);
+function renderPriceCatalog(){
+ for(const row of document.querySelectorAll('[data-price-service]')){
+  const service=pricing[row.dataset.priceService],cells=row.querySelectorAll('td');if(!service)continue;
+  for(let room=1;room<=4;room++)cells[room].textContent=service.prices[room]==null?'індивідуально':(row.dataset.priceService==='repair'?'від ':'')+formatMoney(service.prices[room]);
+ }
+ const cards=[...document.querySelectorAll('.service-card')];
+ Object.values(pricing).forEach((service,index)=>{const label=cards[index]?.querySelector('.price-tag');if(label)label.textContent='від '+formatMoney(service.prices[1]);});
+ for(const checkbox of document.querySelectorAll('[data-addon]')){const label=checkbox.closest('.check')?.querySelector('b');if(label)label.textContent=(['balcony','cabinets'].includes(checkbox.dataset.addon)?'від ':'')+'+'+formatMoney(addonPrices[checkbox.dataset.addon]);}
+ $("#priceTable").hidden=false;
+ $("#addonPriceNote").textContent='Додатково: балкон/лоджія від '+formatMoney(addonPrices.balcony)+' · холодильник усередині '+formatMoney(addonPrices.fridge)+' · духовка усередині '+formatMoney(addonPrices.oven)+' · шафи всередині від '+formatMoney(addonPrices.cabinets)+'. Вікна та посуд — за обсягом.';
 }
-const serviceCards=[...document.querySelectorAll('.service-card')];
-Object.values(pricing).forEach((service,index)=>{const label=serviceCards[index]?.querySelector('.price-tag');if(label)label.textContent='від '+formatMoney(service.prices[1]);});
+async function updatePriceCatalog(){
+ $("#retryPrices").disabled=true;
+ try{await loadPriceCatalog();renderPriceCatalog();calculate();$("#retryPrices").hidden=true;}
+ catch{$("#priceTable").hidden=true;calculate();$("#retryPrices").hidden=false;}
+ finally{$("#retryPrices").disabled=false;}
+}
+$("#retryPrices").addEventListener("click",()=>void updatePriceCatalog());
+void updatePriceCatalog();

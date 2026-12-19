@@ -7,7 +7,8 @@ const load=name=>import(asModule(fs.readFileSync(name,'utf8').replace('"/reliabl
 const {savePhotoOnce,readPhotoAttempt}=await load('recoverable-photo.js');
 const {sendMessageOnce,readMessageDraft,saveMessageDraft}=await load('recoverable-message.js');
 const {withTimeout}=await import(networkUrl);
-const {quotePrice}=await load('pricing.js');
+const {quotePrice,applyPriceCatalog}=await load('pricing.js');
+applyPriceCatalog(JSON.parse(fs.readFileSync('tests/price-catalog.json','utf8')));
 const storage=()=>{const map=new Map();return {getItem:k=>map.get(k)||null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k),map};};
 const image={name:'test.jpg',type:'image/jpeg',size:123,lastModified:456};
 function photoFixture(){

@@ -93,25 +93,25 @@
             <div class="service-kicker">Основна</div>
             <h3>Підтримувальне</h3>
             <p>Регулярне прибирання житлових зон, кухні, санвузла та коридору.</p>
-            <div class="price-tag">від 1 200 ₴</div>
+            <div class="price-tag">Актуальні ціни завантажуються</div>
           </article>
           <article class="service-card">
             <div class="service-kicker">Глибше</div>
             <h3>Генеральне</h3>
             <p>Розширене очищення поверхонь і зон, які не входять у підтримувальне прибирання.</p>
-            <div class="price-tag">від 2 500 ₴</div>
+            <div class="price-tag">Актуальні ціни завантажуються</div>
           </article>
           <article class="service-card">
             <div class="service-kicker">Переїзд</div>
             <h3>Заселення / виселення</h3>
             <p>Комплексне прибирання перед заселенням або після виїзду. Вікна та балкон входять.</p>
-            <div class="price-tag">від 2 900 ₴</div>
+            <div class="price-tag">Актуальні ціни завантажуються</div>
           </article>
           <article class="service-card">
             <div class="service-kicker">Складне</div>
             <h3>Після ремонту</h3>
             <p>Будівельний пил, сліди ремонту та складні забруднення. Ціна залежить від обсягу.</p>
-            <div class="price-tag">від 3 000 ₴</div>
+            <div class="price-tag">Актуальні ціни завантажуються</div>
           </article>
         </div>
       </div>
@@ -124,23 +124,20 @@
           <h2>Базові ціни</h2>
           <p>Ціни актуальні для нашої поточної моделі та можуть бути переглянуті ближче до запуску після повторного аналізу ринку.</p>
         </div>
-        <div class="price-table-wrap">
+        <div class="price-table-wrap" id="priceTable" hidden>
           <table class="price-table">
             <thead>
               <tr><th>Послуга</th><th>1 кім.</th><th>2 кім.</th><th>3 кім.</th><th>4 кім.</th></tr>
             </thead>
             <tbody>
-              <tr data-price-service="regular"><td>Підтримувальне</td><td>1 200 ₴</td><td>1 500 ₴</td><td>1 800 ₴</td><td>2 200 ₴</td></tr>
-              <tr data-price-service="general"><td>Генеральне</td><td>2 500 ₴</td><td>3 200 ₴</td><td>3 900 ₴</td><td>4 700 ₴</td></tr>
-              <tr data-price-service="move"><td>Заселення / виселення</td><td>2 900 ₴</td><td>3 700 ₴</td><td>4 500 ₴</td><td>5 400 ₴</td></tr>
-              <tr data-price-service="repair"><td>Після ремонту</td><td>від 3 000 ₴</td><td>від 4 000 ₴</td><td>від 5 000 ₴</td><td>індивідуально</td></tr>
+              <tr data-price-service="regular"><td>Підтримувальне</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+              <tr data-price-service="general"><td>Генеральне</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+              <tr data-price-service="move"><td>Заселення / виселення</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+              <tr data-price-service="repair"><td>Після ремонту</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
             </tbody>
           </table>
         </div>
-        <div class="addons-note">
-          <strong>Додатково:</strong>
-          вікна · балкон/лоджія від 300 ₴ · холодильник всередині 250 ₴ · духовка всередині 300 ₴ · шафи всередині від 300 ₴ · ручне миття посуду за обсягом.
-        </div>
+        <div class="addons-note" id="addonPriceNote">Додаткові роботи узгоджуємо окремо.</div>
       </div>
     </section>
 
@@ -177,10 +174,10 @@
             <div class="field">
               <span>Додаткові роботи</span>
               <div class="addons">
-                <label class="check"><input type="checkbox" data-addon="balcony" data-price="300"><span>Балкон / лоджія</span><b>від +300 ₴</b></label>
-                <label class="check"><input type="checkbox" data-addon="fridge" data-price="250"><span>Холодильник всередині</span><b>+250 ₴</b></label>
-                <label class="check"><input type="checkbox" data-addon="oven" data-price="300"><span>Духовка всередині</span><b>+300 ₴</b></label>
-                <label class="check"><input type="checkbox" data-addon="cabinets" data-price="300"><span>Шафи всередині</span><b>від +300 ₴</b></label>
+                <label class="check"><input type="checkbox" data-addon="balcony"><span>Балкон / лоджія</span><b>—</b></label>
+                <label class="check"><input type="checkbox" data-addon="fridge"><span>Холодильник всередині</span><b>—</b></label>
+                <label class="check"><input type="checkbox" data-addon="oven"><span>Духовка всередині</span><b>—</b></label>
+                <label class="check"><input type="checkbox" data-addon="cabinets"><span>Шафи всередині</span><b>—</b></label>
               </div>
               <p class="field-help">Вікна та ручне миття посуду рахуються окремо за обсягом. Для заселення/виселення вікна і балкон уже входять у базову послугу.</p>
             </div>
@@ -189,13 +186,13 @@
 
         <aside class="summary-card">
           <span class="summary-label">Орієнтовно</span>
-          <strong class="summary-price" id="totalPrice">1 500 ₴</strong>
+          <strong class="summary-price" id="totalPrice">Завантажуємо ціни…</strong>
           <div class="summary-lines">
             <div><span>Послуга</span><b id="summaryService">Підтримувальне</b></div>
             <div><span>Кімнат</span><b id="summaryRooms">2</b></div>
             <div><span>Додатково</span><b id="summaryAddons">—</b></div>
           </div>
-          <div class="summary-warning" id="summaryWarning">Фінальна ціна підтверджуватиметься до оформлення замовлення.</div>
+          <button class="btn btn-secondary full" id="retryPrices" type="button" hidden>Оновити ціни</button><div class="summary-warning" id="summaryWarning">Фінальна ціна підтверджуватиметься до оформлення замовлення.</div>
           <a class="btn btn-secondary btn-lg full" style="margin-bottom:10px" href="/booking.html">Надіслати запит на прибирання</a><button class="btn btn-primary btn-lg full" type="button" id="openInterest">Дізнатися про запуск</button>
         </aside>
       </div>
@@ -313,6 +310,6 @@
   </div>
 
   <noscript><p class="container">Для розрахунку та надсилання контакту увімкніть JavaScript у браузері.</p></noscript>
-  <script type="module" src="app.js?v=20261219-2"></script>
+  <script type="module" src="app.js?v=20261219-5"></script>
 </body>
 </html>

@@ -1,3 +1,4 @@
+import {quoteDetailFields} from "/quote-details.js?v=20261219-5";
 import {loadCustomerHistoryPage} from "/customer-history-data.js?v=20261219-4";
 import {sendMessageOnce,readMessageDraft,saveMessageDraft} from "/recoverable-message.js?v=20261219-2";
 import {nextStep,readableError} from "/workplace-copy.js?v=20261217-1";
@@ -33,9 +34,28 @@ async function loadCustomer(){
  $("#customerHistoryPanel").classList.remove("hidden");
  $("#customerProfileName").value=profile.full_name||"";
  $("#customerProfilePhone").value=profile.phone||"";
+ void loadQuoteRequests(version);
  await loadHistory(user.id);
 }
+async function loadQuoteRequests(version){
+ const panel=$("#customerQuotesPanel"),root=$("#customerQuotes"),status=$("#customerQuotesStatus");
+ panel.classList.remove("hidden");root.replaceChildren();status.textContent="Завантажуємо запити на оцінку…";
+ try{
+  const {data,error}=await db.rpc("irbi_customer_quote_requests");if(version!==customerLoadVersion)return;if(error)throw error;
+  if(!Array.isArray(data))throw Error("invalid_quote_snapshot");
+  status.textContent=data.length?"Запити на оцінку: "+data.length+". Вони не є підтвердженими замовленнями.":"Запитів на індивідуальну оцінку ще немає.";
+  const labels={new:"Отримано",in_progress:"У роботі",notified:"У роботі",closed:"Звернення закрито"};
+  for(const quote of data){
+   const card=document.createElement("details");card.className="notice";card.style.margin="12px 0";
+   const summary=document.createElement("summary");summary.textContent=String(quote.id).slice(0,8)+" · "+(labels[quote.processing_status]||"Стан уточнюється")+" · "+date(quote.created_at);card.append(summary);
+   field(card,"Номер запиту",quote.id);field(card,"Вартість","Потрібно узгодити окремо");
+   for(const [label,value] of quoteDetailFields(quote.details))field(card,label,value);
+   root.append(card);
+  }
+ }catch{if(version===customerLoadVersion)status.textContent="Запити на оцінку не вдалося завантажити. Оновіть історію, щоб повторити спробу.";}
+}
 function hide(){
+ $("#customerQuotesPanel").classList.add("hidden");$("#customerQuotes").replaceChildren();$("#customerQuotesStatus").textContent="";
  $("#historySearch").value="";$("#historyStatus").value="all";
  ++historyLoadVersion;historyCursor=null;historyUser=null;historyShown=0;historyBusy=false;$("#loadMoreHistory").hidden=true;
  $("#customerProfilePanel").classList.add("hidden");
