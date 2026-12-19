@@ -15,6 +15,7 @@ export function jobDetails(booking,role){
  ['Кімнат',booking.rooms??'—'],['Санвузлів',booking.bathrooms??'—'],
  ['Площа',booking.area_m2?booking.area_m2+' м²':'—'],
  ['Додаткові роботи',selected.join(', ')||'Не замовлено'],
+ ...(booking.cleaning_features?.agreed_scope?[['Узгоджений склад робіт',restricted?'Після призначення':booking.cleaning_features.agreed_scope]]:[]),
  ['Тривалість',booking.duration_minutes?booking.duration_minutes+' хв':'Не задано'],
  ['Вартість',booking.total==null?'—':booking.total+' ₴']
  ];

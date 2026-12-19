@@ -7,3 +7,9 @@ test('assigned cleaner sees full access instructions and requested extras',()=>{
 test('unassigned cleaner card does not reveal address phone or access notes',()=>{for(const status of ['pending','confirmed']){const d=Object.fromEntries(jobDetails({...booking,status},'cleaner'));for(const name of ['Адреса','Контактний телефон','Доступ та примітки'])assert.equal(d[name],'Після призначення');}});
 test('coordinator can review access details before assignment',()=>{const d=Object.fromEntries(jobDetails({...booking,status:'pending'},'dispatcher'));assert.equal(d['Доступ та примітки'],booking.access_notes);assert.equal(d['Вартість'],'0 ₴');});
 test('missing contact details display explicit empty values',()=>{const d=Object.fromEntries(jobDetails({},'admin'));assert.equal(d['Контактний телефон'],'Не вказано');assert.equal(d['Додаткові роботи'],'Не замовлено');assert.equal(d['Вартість'],'—');});
+test('agreed individual scope reaches coordinator and assigned cleaner without revealing it before assignment',()=>{
+ const b={...booking,cleaning_features:{agreed_scope:'Agreed individual scope'}};
+ assert.equal(Object.fromEntries(jobDetails(b,'cleaner'))['Узгоджений склад робіт'],'Agreed individual scope');
+ assert.equal(Object.fromEntries(jobDetails({...b,status:'confirmed'},'dispatcher'))['Узгоджений склад робіт'],'Agreed individual scope');
+ assert.equal(Object.fromEntries(jobDetails({...b,status:'confirmed'},'cleaner'))['Узгоджений склад робіт'],'Після призначення');
+});

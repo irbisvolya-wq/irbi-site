@@ -2,7 +2,7 @@ import {readPhotoAttempt,savePhotoOnce} from "/recoverable-photo.js?v=20261219-2
 import {nextStep,readableError,issueCategories,issueStatuses,photoPurposes,mountConnectionNotice} from "/workplace-copy.js?v=20261217-1";
 import {mountBookingChanges} from "/booking-changes.js?v=20261125-1";
 import {loadVisibleOrders} from "/order-list.js?v=20261125-2";
-import {jobDetails} from "/job-details.js?v=20261119-1";
+import {jobDetails} from "/job-details.js?v=20261219-6";
 import {loadScheduleBookings} from "/schedule.js?v=20261119-1";
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2.95.0";
 const supabase=createClient("https://xcfbzlyososeetbnrvhf.supabase.co","sb_publishable_FeIEDPRGGRrp42q6mT3ACA_JvHSrhS1",{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
