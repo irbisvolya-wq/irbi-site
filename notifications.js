@@ -1,12 +1,15 @@
+import {loadNotificationSnapshot} from "/notification-data.js?v=20261219-3";
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2.95.0";
 const db=createClient("https://xcfbzlyososeetbnrvhf.supabase.co","sb_publishable_FeIEDPRGGRrp42q6mT3ACA_JvHSrhS1");
 const $=s=>document.querySelector(s);
 let refreshVersion=0;
+let notificationLimit=100;
 function clearInbox(){
  $("#customerInbox").classList.add("hidden");
  $("#notificationRows").replaceChildren();
  $("#unreadCount").textContent="";
  $("#notificationStatus").textContent="";
+ $("#moreNotifications")?.remove();
 }
 function node(tag,text){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;}
 async function refresh(){
@@ -21,13 +24,14 @@ async function refresh(){
  if(pe||profile?.role!=="customer"){$("#customerInbox").classList.add("hidden");return;}
  $("#customerInbox").classList.remove("hidden");
  $("#notificationStatus").textContent="Завантажуємо сповіщення…";
- const {data,error}=await db.from("irbi_notifications").select("id,booking_id,title,body,event_type,read_at,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(100);
+ const {data,unreadCount,hasMore}=await loadNotificationSnapshot(db,user.id,notificationLimit);
  if(version!==refreshVersion)return;
- if(error){$("#notificationStatus").textContent="Не вдалося завантажити сповіщення. Перевірте інтернет і натисніть «Оновити сповіщення».";return;}
+ 
  $("#notificationRows").replaceChildren();
- const unread=(data||[]).filter(x=>!x.read_at).length;
+ const unread=unreadCount;
  $("#unreadCount").textContent=unread?"("+unread+" нових)":"";
- $("#notificationStatus").textContent=data?.length?"Показано останні "+data.length+" сповіщень.":"Нових сповіщень немає.";
+ $("#notificationStatus").textContent=data?.length?"Показано "+data.length+" сповіщень. Непрочитаних загалом: "+unread+".":unread?"З’явилися нові сповіщення. Оновіть список.":"Сповіщень поки немає.";
+ if(hasMore&&notificationLimit<10000){const more=node("button","Показати ще сповіщення");more.id="moreNotifications";more.type="button";more.className="btn btn-secondary";more.onclick=async()=>{if(more.disabled||version!==refreshVersion)return;more.disabled=true;notificationLimit+=100;await refresh();};$("#notificationRows").after(more);}
  for(const n of data||[]){
   const article=node("article");article.style.cssText="border:1px solid #dce7e1;border-radius:9px;padding:12px;margin:10px 0";
   if(!n.read_at)article.style.borderLeft="4px solid #287656";
@@ -51,5 +55,5 @@ async function refresh(){
  }catch{if(version===refreshVersion)$("#notificationStatus").textContent="Не вдалося завантажити сповіщення. Повторіть спробу.";}
 }
 $("#refreshNotifications").addEventListener("click",()=>refresh().catch(()=>$("#notificationStatus").textContent="Не вдалося оновити сповіщення. Перевірте інтернет і повторіть спробу."));
-db.auth.onAuthStateChange(()=>{++refreshVersion;clearInbox();setTimeout(()=>refresh(),0);});
+db.auth.onAuthStateChange((event)=>{if(event==="TOKEN_REFRESHED")return;++refreshVersion;notificationLimit=100;clearInbox();setTimeout(()=>refresh(),0);});
 refresh().catch(()=>$("#notificationStatus").textContent="Не вдалося оновити сповіщення. Перевірте інтернет і повторіть спробу.");

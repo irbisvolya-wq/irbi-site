@@ -14,13 +14,15 @@ let recovering=false;
 let visibleOrderLimit=50;
 const focusedOrderId=new URLSearchParams(location.search).get("order");
 const authReturnUrl=new URL("/portal.html",location.origin);
-const nextRequest=new URLSearchParams(location.search).get("next");
+let nextRequest=new URLSearchParams(location.search).get("next");
+try{if(!nextRequest)nextRequest=sessionStorage.getItem("irbi.auth.next");}catch{}
 if(nextRequest==="/booking.html"||nextRequest?.startsWith("/booking.html?")){
  const requestUrl=new URL(nextRequest,location.origin);
  const requestLink=$("#customerRequestNav a");
  if(requestUrl.origin===location.origin&&requestUrl.pathname==="/booking.html"&&requestLink){
   requestLink.href=requestUrl.pathname+requestUrl.search;
-  authReturnUrl.searchParams.set("next",requestLink.getAttribute("href"));
+  // Email redirects must match the exact URL configured in Supabase.
+  try{sessionStorage.setItem("irbi.auth.next",requestLink.getAttribute("href"));}catch{}
   requestLink.textContent="Продовжити запит";
  }
 }
@@ -155,6 +157,7 @@ async function renderDashboard(){const version=++dashboardVersion;const {data:{u
 $("#earningsLink").classList.toggle("hidden",role!=="cleaner");
 $("#staffManagementLink").classList.toggle("hidden",role!=="admin");
 $("#financeManagementLink").classList.toggle("hidden",role!=="admin");
+$("#integrationStatusLink").classList.toggle("hidden",role!=="admin");
 $("#dashboardTitle").textContent=role==="admin"?"Панель адміністратора":role==="dispatcher"?"Панель координатора":role==="cleaner"?"Кабінет клінера":"Кабінет клієнта";$("#accountInfo").textContent=(profile?.full_name||user.email)+" · "+user.email;$("#roleNotice").textContent=role==="admin"||role==="dispatcher"?"Керуйте робочими замовленнями та графіком. Фінанси й персонал доступні лише адміністратору.":role==="cleaner"?"Тут ваші призначені роботи, статуси та чек-листи.":"Тут можна надіслати запит на прибирання. Час і остаточну ціну підтвердить команда IRBI.";$("#ordersTitle").textContent=role==="cleaner"?"Призначені замовлення":role==="admin"||role==="dispatcher"?"Замовлення компанії":"Мої замовлення";$("#ordersStatus").textContent="Завантаження…";$("#ordersBody").replaceChildren();panel.replaceChildren();let orders,hasMore;try{({orders,hasMore}=await loadVisibleOrders(supabase,role,user.id,visibleOrderLimit,focusedOrderId));}catch{$("#ordersStatus").textContent="Немає доступу до даних або помилка завантаження.";return;}if(version!==dashboardVersion)return;$("#ordersBody").replaceChildren();for(const order of orders||[]){const tr=document.createElement("tr");for(const item of [order.id.slice(0,8),order.scheduled_at?new Date(order.scheduled_at).toLocaleString("uk-UA"):"—",(statusLabels[order.status]||order.status),order.total==null?"—":order.total+" ₴"]){const td=document.createElement("td");td.textContent=item;tr.append(td);}$("#ordersBody").append(tr);}$("#ordersStatus").textContent=orders?.length?(focusedOrderId?"Показано обране замовлення.":""):(focusedOrderId?"Замовлення не знайдено або немає доступу.":"Поки немає замовлень.");document.querySelector("#allOrdersLink")?.remove();if(focusedOrderId){const all=document.createElement("a");all.id="allOrdersLink";all.className="btn btn-secondary";all.href="/portal.html";all.textContent="Усі замовлення";$("#ordersStatus").after(all);}document.querySelector("#moreOrders")?.remove();if(hasMore){const more=document.createElement("button");more.id="moreOrders";more.type="button";more.className="btn btn-secondary";more.textContent="Показати ще 50 замовлень";more.onclick=async()=>{if(more.disabled)return;more.disabled=true;visibleOrderLimit+=50;try{await render();}catch{$("#ordersStatus").textContent="Не вдалося завантажити замовлення. Повторіть спробу.";}finally{more.disabled=false;}};$("#ordersStatus").after(more);}if(role!=="customer") {const staged=document.createElement("div");await staffPanel(role,user,orders||[],staged);if(version===dashboardVersion)panel.replaceChildren(staged);}}
 const panel=document.createElement("div");panel.className="portal-card";panel.id="staffPanel";$("#dashboard").append(panel);
 const refreshOrders=document.createElement("button");refreshOrders.type="button";refreshOrders.className="btn btn-secondary";refreshOrders.textContent="Оновити замовлення";$("#ordersStatus").before(refreshOrders);

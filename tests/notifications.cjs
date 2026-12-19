@@ -3,14 +3,14 @@ const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const fs=require('node:fs');
 function fixture(){
- const elements={};class Node{constructor(){this.children=[];this.style={};this.textContent='';this.hidden=false;this.classList={add:()=>this.hidden=true,remove:()=>this.hidden=false};}append(...nodes){this.children.push(...nodes);}replaceChildren(){this.children=[];}addEventListener(){}}
+ const elements={};class Node{constructor(){this.children=[];this.style={};this.textContent='';this.hidden=false;this.classList={add:()=>this.hidden=true,remove:()=>this.hidden=false};}append(...nodes){this.children.push(...nodes);}replaceChildren(){this.children=[];}remove(){}after(){}addEventListener(){}}
  const $=s=>elements[s]??=new Node();const pending=[];let user={id:'customer-a'},write=async()=>({error:null}),writes=0;
  const db={auth:{getUser:async()=>({data:{user}})},from:table=>{
   if(table==='profiles')return {select:()=>({eq:()=>({maybeSingle:async()=>({data:{role:'customer'}})})})};
   return {select:()=>({eq:()=>({order:()=>({limit:()=>new Promise((resolve,reject)=>pending.push({resolve,reject}))})})}),update:()=>{writes++;const query={eq:()=>query,is:()=>query,select:()=>write()};return query;}};
  }};
- const ctx=vm.createContext({createClient:()=>db,document:{querySelector:$,createElement:()=>new Node()},Date,CSS:{escape:s=>s}});
- let source=fs.readFileSync('notifications.js','utf8').replace(/^import[^\n]+\n/,'');source=source.slice(0,source.indexOf('$("#refreshNotifications")'));
+ const ctx=vm.createContext({loadNotificationSnapshot:async(db,user)=>{const r=await db.from("irbi_notifications").select().eq("user_id",user).order().limit();if(r.error)throw r.error;return {data:r.data,unreadCount:(r.data||[]).filter(n=>!n.read_at).length,hasMore:false};},createClient:()=>db,document:{querySelector:$,createElement:()=>new Node()},Date,CSS:{escape:s=>s}});
+ let source=fs.readFileSync('notifications.js','utf8').replace(/^import[^\n]+\n/gm,'');source=source.slice(0,source.indexOf('$("#refreshNotifications")'));
  vm.runInContext(source,ctx);
  return {$,pending,run:()=>ctx.refresh(),logout:()=>user=null,setWrite:fn=>write=fn,writes:()=>writes,button:()=>$('#notificationRows').children[0].children.find(n=>n.textContent==='Прочитано')};
 }
