@@ -19,6 +19,7 @@ const field=(parent,label,value)=>{
 let signedIn=false;
 let customerLoadVersion=0,historyLoadVersion=0;
 let historyCursor=null,historyUser=null,historyShown=0,historyBusy=false;
+let historyFilters={status:"all",search:""};
 async function loadCustomer(){
  const version=++customerLoadVersion;
  const {data:{user},error}=await db.auth.getUser();
@@ -50,7 +51,8 @@ async function loadHistory(userId,{append=false}={}){
  if(!append){historyCursor=null;historyShown=0;root.replaceChildren();$("#loadMoreHistory").hidden=true;}
  note("Завантаження заявок…");
  let snapshot;
- try{snapshot=await loadCustomerHistoryPage(db,userId,{status:$("#historyStatus").value||'all',search:$("#historySearch").value||'',cursor:append?historyCursor:null});}
+ if(!append)historyFilters={status:$("#historyStatus").value||"all",search:$("#historySearch").value||""};
+ try{snapshot=await loadCustomerHistoryPage(db,userId,{...historyFilters,cursor:append?historyCursor:null});}
  catch{if(version===historyLoadVersion){historyBusy=false;$("#loadMoreHistory").disabled=false;note(append?"Старіші заявки не завантажено. Повторіть спробу; поточний список збережено.":"Не вдалося завантажити історію. Перевірте з’єднання та повторіть спробу.");}return;}
  if(version!==historyLoadVersion)return;
  const {data,hasMore,cursor}=snapshot;

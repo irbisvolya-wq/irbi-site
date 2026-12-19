@@ -33,5 +33,12 @@ for(const mode of ['throw','success']){const s=setup(base,async()=>{if(mode==='t
  await s.ctx.loadHistory('customer');const first=s.$('#customerHistory').children[0];
  await s.ctx.loadHistory('customer',{append:true});assert.equal(s.$('#customerHistory').children[0],first);assert.match(s.$('#customerHistoryMessage').textContent,/поточний список збережено/);count++;
 }
+{
+ const s=setup({...base,status:'pending'},null);const requests=[];
+ s.ctx.loadCustomerHistoryPage=async(db,id,options)=>{requests.push({...options});return {data:[{...base,status:'pending'}],hasMore:true,cursor:{id:base.id,createdAt:base.created_at}};};
+ s.$('#historySearch').value='Original';s.$('#historyStatus').value='pending';await s.ctx.loadHistory('customer');
+ s.$('#historySearch').value='Edited';s.$('#historyStatus').value='completed';await s.ctx.loadHistory('customer',{append:true});
+ assert.equal(requests[1].search,'Original');assert.equal(requests[1].status,'pending');count++;
+}
 console.log(`PASS: ${count} customer history, message, cancellation and profile scenarios`);
 })().catch(e=>{console.error(e);process.exitCode=1;});
