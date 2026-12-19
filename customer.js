@@ -1,3 +1,4 @@
+import {loadCustomerHistoryPage} from "/customer-history-data.js?v=20261219-4";
 import {sendMessageOnce,readMessageDraft,saveMessageDraft} from "/recoverable-message.js?v=20261219-2";
 import {nextStep,readableError} from "/workplace-copy.js?v=20261217-1";
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2.95.0";
@@ -17,6 +18,7 @@ const field=(parent,label,value)=>{
 };
 let signedIn=false;
 let customerLoadVersion=0,historyLoadVersion=0;
+let historyCursor=null,historyUser=null,historyShown=0,historyBusy=false;
 async function loadCustomer(){
  const version=++customerLoadVersion;
  const {data:{user},error}=await db.auth.getUser();
@@ -33,32 +35,37 @@ async function loadCustomer(){
  await loadHistory(user.id);
 }
 function hide(){
- ++historyLoadVersion;
+ $("#historySearch").value="";$("#historyStatus").value="all";
+ ++historyLoadVersion;historyCursor=null;historyUser=null;historyShown=0;historyBusy=false;$("#loadMoreHistory").hidden=true;
  $("#customerProfilePanel").classList.add("hidden");
  $("#customerHistoryPanel").classList.add("hidden");
  $("#customerHistory").replaceChildren();
  $("#customerProfileName").value="";$("#customerProfilePhone").value="";$("#customerProfileMessage").textContent="";
 }
-async function loadHistory(userId){
+async function loadHistory(userId,{append=false}={}){
  const version=++historyLoadVersion;
+ historyUser=userId;historyBusy=true;$("#loadMoreHistory").disabled=true;
+ const root=$("#customerHistory");
+ const opened=new Set([...(root.querySelectorAll?.('article')||[])].filter(article=>article.querySelector('details')?.open).map(article=>article.id));
+ if(!append){historyCursor=null;historyShown=0;root.replaceChildren();$("#loadMoreHistory").hidden=true;}
  note("Завантаження заявок…");
- const {data,error}=await db.from("bookings")
- .select("id,service_type,status,scheduled_at,rooms,bathrooms,area_m2,property_type,address,apartment,entrance,floor,access_notes,contact_phone,total,frequency,cleaning_features,created_at,cancellation_reason,duration_minutes,scheduled_end_at")
- .eq("customer_id",userId).order("created_at",{ascending:false}).limit(100);
+ let snapshot;
+ try{snapshot=await loadCustomerHistoryPage(db,userId,{status:$("#historyStatus").value||'all',search:$("#historySearch").value||'',cursor:append?historyCursor:null});}
+ catch{if(version===historyLoadVersion){historyBusy=false;$("#loadMoreHistory").disabled=false;note(append?"Старіші заявки не завантажено. Повторіть спробу; поточний список збережено.":"Не вдалося завантажити історію. Перевірте з’єднання та повторіть спробу.");}return;}
  if(version!==historyLoadVersion)return;
- if(error){$("#customerHistory").replaceChildren();note("Не вдалося завантажити історію. Перевірте з’єднання та повторіть спробу.");return;}
- const root=$("#customerHistory");root.replaceChildren();
- if(!data?.length){note("Заявок ще немає. Натисніть «Створити запит», щоб обрати прибирання, дату й адресу.");return;}
- note("Показано до 100 останніх заявок.");
+ const {data,hasMore,cursor}=snapshot;
+ historyCursor=cursor;historyShown+=data.length;historyBusy=false;$("#loadMoreHistory").disabled=false;$("#loadMoreHistory").hidden=!hasMore;
+ if(!data.length&&!append){note($("#historySearch").value||$("#historyStatus").value&&$("#historyStatus").value!=='all'?"За цими умовами заявок не знайдено. Змініть пошук або стан.":"Заявок ще немає. Натисніть «Створити запит», щоб обрати прибирання, дату й адресу.");return;}
+ note("Показано заявок: "+historyShown+(hasMore?". Старіші можна завантажити нижче.":". Усі заявки за цими умовами завантажені."));
  for(const b of data){
   const article=document.createElement("article");article.id="order-"+b.id;article.style.cssText="border:1px solid #d6e5dc;border-radius:12px;padding:14px;margin:12px 0";
-  const details=document.createElement("details");
+  const details=document.createElement("details");details.open=opened.has(article.id);
   const summary=document.createElement("summary");summary.style.cursor="pointer";
-  summary.textContent=(services[b.service_type]||b.service_type||"Прибирання")+" · "+date(b.scheduled_at)+" · "+(labels[b.status]||b.status)+" · "+money(b.total);
+  summary.textContent=b.id.slice(0,8)+" · "+(services[b.service_type]||b.service_type||"Прибирання")+" · "+date(b.scheduled_at)+" · "+(labels[b.status]||b.status)+" · "+money(b.total);
   details.append(summary);
   const nextHint=document.createElement("p");nextHint.className="notice";nextHint.textContent=nextStep("customer",b.status);details.append(nextHint);
   const body=document.createElement("div");body.className="notice";
-  field(body,"Номер",b.id.slice(0,8));
+  field(body,"Номер",b.id);
   field(body,"Статус",labels[b.status]||b.status);
   field(body,"Дата заявки",date(b.created_at));
   const agreed=agreedStatuses.has(b.status);
@@ -141,6 +148,8 @@ $("#customerProfileForm").addEventListener("submit",async e=>{
  }catch{$("#customerProfileMessage").textContent="Не вдалося зберегти контакти. Перевірте з’єднання та повторіть спробу.";}
  finally{button.disabled=false;}
 });
+$("#historyFilters").addEventListener("submit",event=>{event.preventDefault();if(historyUser)void loadHistory(historyUser);});
+$("#loadMoreHistory").addEventListener("click",()=>{if(historyUser&&!historyBusy)void loadHistory(historyUser,{append:true});});
 const refreshHistory=document.createElement("button");refreshHistory.type="button";refreshHistory.className="btn btn-secondary";refreshHistory.textContent="Оновити історію";$("#customerHistoryMessage").before(refreshHistory);
 async function refreshCustomer(){try{await loadCustomer();}catch{note("Не вдалося завантажити дані. Перевірте з’єднання та повторіть спробу.");}}
 refreshHistory.onclick=async()=>{if(refreshHistory.disabled)return;refreshHistory.disabled=true;try{await refreshCustomer();}finally{refreshHistory.disabled=false;}};
