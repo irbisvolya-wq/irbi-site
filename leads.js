@@ -1,3 +1,4 @@
+import {quoteOfferState,quoteOfferFields,quoteAgreementErrors,kyivQuoteTime} from '/quote-agreement.js?v=20261219-6';
 import {quoteDetailFields} from "/quote-details.js?v=20261219-5";
 import {loadLeadPage,leadActions,leadStatuses} from '/leads-data.js?v=20261219-5';
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.95.0';
@@ -39,7 +40,8 @@ function draw(){
   card.append(node('p','Послуга: '+(services[lead.service_code]||'Не вказано')+(lead.rooms?' · кімнат: '+lead.rooms:'')));
   card.append(node('p','Згода на обробку даних: '+(lead.privacy_notice_accepted?'Так':'Ні')+' · Рекламна згода: '+(lead.marketing_consent?'Так':'Ні')));
   card.append(node('p','Синхронізація з CRM: '+({pending:'Очікує підтвердження',synced:'Позначено синхронізованим',failed:'Помилка синхронізації'}[lead.sync_status]||'Невідомо')));
-  if(lead.request_details){const details=node('details');details.append(node('summary','Повний запит на індивідуальну оцінку'));details.append(node('p','Ціна потребує узгодження. Цей запит не є бронюванням.'));for(const [label,value] of quoteDetailFields(lead.request_details))details.append(node('p',label+': '+value));card.append(details);}
+  if(lead.request_details){const details=node('details');details.append(node('summary','Повний запит на індивідуальну оцінку'));details.append(node('p',quoteOfferState(lead)==='accepted'?'Умови підтверджено клієнтом. Номер замовлення наведено нижче.':'Початкові побажання клієнта. Остаточні умови наведено у пропозиції нижче.'));for(const [label,value] of quoteDetailFields(lead.request_details))details.append(node('p',label+': '+value));card.append(details);}
+  if(lead.request_details)appendQuoteOffer(lead,card);
   if(lead.processing_note)card.append(node('p','Остання нотатка: '+lead.processing_note));
   const actions=node('div');actions.className='actions';
   for(const action of leadActions(lead,role,currentUser.id)){const button=node('button',action==='take'&&lead.processing_status!=='new'?'Взяти / повернути в роботу':actionLabels[action]);button.type='button';button.className='btn btn-secondary';button.onclick=()=>showForm(lead,action,card);actions.append(button);}
@@ -72,4 +74,39 @@ function showForm(lead,action,card){
 }
 $('#filter').addEventListener('change',()=>load());$('#refresh').addEventListener('click',()=>load());$('#more').addEventListener('click',()=>{if(hasMore)load(true);});$('#retry').addEventListener('click',()=>load());
 db.auth.onAuthStateChange(()=>{++version;clear();$('#status').textContent='Перевіряємо доступ…';if(!saving&&!loading)setTimeout(()=>load(),0);else reloadQueued=true;});
+
+function appendQuoteOffer(lead,card){
+ const state=quoteOfferState(lead),o=lead.quote_offer;
+ const section=node('section');section.append(node('h3','Погодження вартості'));
+ if(o&&state!=='unavailable')for(const [label,value] of quoteOfferFields(o))section.append(node('p',label+': '+value));
+ const messages={none:'Пропозицію ще не сформовано.',offered:'Очікуємо підтвердження клієнтом у кабінеті.',accepted:'Клієнт підтвердив умови. Замовлення: '+(o?.booking_id||''),expired:'Строк пропозиції минув. Створіть нову з актуальним часом.',closed:'Звернення закрито; підтвердження недоступне.',superseded:'Ця версія вже замінена.',unavailable:'Дані пропозиції некоректні. Оновіть список.'};
+ section.append(node('p',messages[state]));
+ if(lead.processing_status==='in_progress'&&lead.processing_owner&&(lead.processing_owner===currentUser.id||role==='admin')&&state!=='accepted'){
+  const button=node('button',o?'Оновити пропозицію':'Запропонувати ціну');button.type='button';button.className='btn btn-secondary';button.onclick=()=>showQuoteForm(lead,card);section.append(button);
+ }
+ card.append(section);
+}
+function showQuoteForm(lead,card){
+ if(saving)return;card.querySelector('form')?.remove();const form=node('form');form.append(node('h3','Пропозиція для клієнта'));
+ form.append(node('p','Ці умови побачить клієнт. Підтвердження створить замовлення. Нова пропозиція замінить попередню. Строк дії — до 7 днів, але не пізніше ніж за 12 годин до початку.'));
+ function input(label,type,value){const wrap=node('label',label),el=node('input');el.type=type;el.required=true;el.value=value||'';wrap.append(el);form.append(wrap);return el;}
+ const amount=input('Повна вартість, ₴','number',lead.quote_offer?.amount);amount.min='1';amount.max='1000000';amount.step='0.01';
+ const day=input('Дата початку (Київ)','date',''),time=input('Час початку (Київ)','time','');
+ const duration=input('Тривалість, хв','number',lead.quote_offer?.duration_minutes||180);duration.min='30';duration.max='1440';duration.step='1';
+ const label=node('label','Склад робіт і умови (бачить клієнт)'),scope=node('textarea');scope.required=true;scope.minLength=10;scope.maxLength=2000;scope.rows=4;scope.value=lead.quote_offer?.scope||'';label.append(scope);form.append(label);
+ const submit=node('button','Надіслати пропозицію в кабінет');submit.type='submit';submit.className='btn btn-primary';const close=node('button','Закрити форму');close.type='button';close.className='btn btn-secondary';close.onclick=()=>{if(!saving)form.remove();};const info=node('p');info.setAttribute('role','status');form.append(submit,close,info);card.append(form);let attempt=null;
+ const fields=[amount,day,time,duration,scope];
+ form.onsubmit=async event=>{
+  event.preventDefault();if(saving||!form.reportValidity())return;
+  let scheduled;
+  try{scheduled=kyivQuoteTime(day.value,time.value);}catch{info.textContent='Перевірте дату й час початку.';return;}
+  const payload={p_lead:lead.id,p_expected_updated_at:lead.processing_updated_at,p_amount:Number(amount.value),p_scheduled_at:scheduled,p_duration:Number(duration.value),p_scope:scope.value.trim()};
+  if(attempt&&JSON.stringify(attempt.payload)!==JSON.stringify(payload)){info.textContent='Попередню спробу не звірено. Повторіть ті самі умови або оновіть список.';return;}
+  attempt??={id:crypto.randomUUID(),payload};const request=version;saving=true;controls();for(const el of [...fields,submit,close])el.disabled=true;info.textContent='Зберігаємо пропозицію…';
+  try{const {error}=await db.rpc('irbi_propose_quote',{p_request:attempt.id,...attempt.payload});if(request!==version)return;if(error)throw error;attempt=null;saving=false;const refreshed=await load();$('#status').textContent=refreshed?'Пропозицію збережено. Клієнт може підтвердити її в кабінеті.':'Пропозицію збережено. Оновіть список для перегляду.';}
+  catch(error){if(request!==version)return;const message=quoteAgreementErrors[error.message];if(message){attempt=null;info.textContent=message;}else info.textContent='Збереження не підтверджено. Повторіть ті самі умови або оновіть список для звірки.';}
+  finally{saving=false;for(const el of [...fields,submit,close])el.disabled=false;controls();if(reloadQueued&&!loading){reloadQueued=false;setTimeout(()=>load(),0);}}
+ };
+}
+
 load();

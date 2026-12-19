@@ -1,3 +1,4 @@
+import {quoteOfferState,quoteOfferFields,quoteAgreementErrors} from '/quote-agreement.js?v=20261219-6';
 import {quoteDetailFields} from "/quote-details.js?v=20261219-5";
 import {loadCustomerHistoryPage} from "/customer-history-data.js?v=20261219-4";
 import {sendMessageOnce,readMessageDraft,saveMessageDraft} from "/recoverable-message.js?v=20261219-2";
@@ -43,12 +44,13 @@ async function loadQuoteRequests(version){
  try{
   const {data,error}=await db.rpc("irbi_customer_quote_requests");if(version!==customerLoadVersion)return;if(error)throw error;
   if(!Array.isArray(data))throw Error("invalid_quote_snapshot");
-  status.textContent=data.length?"Запити на оцінку: "+data.length+". Вони не є підтвердженими замовленнями.":"Запитів на індивідуальну оцінку ще немає.";
+  status.textContent=data.length?"Запити на оцінку: "+data.length+". Підтверджені пропозиції також доступні в історії замовлень.":"Запитів на індивідуальну оцінку ще немає.";
   const labels={new:"Отримано",in_progress:"У роботі",notified:"У роботі",closed:"Звернення закрито"};
   for(const quote of data){
    const card=document.createElement("details");card.className="notice";card.style.margin="12px 0";
-   const summary=document.createElement("summary");summary.textContent=String(quote.id).slice(0,8)+" · "+(labels[quote.processing_status]||"Стан уточнюється")+" · "+date(quote.created_at);card.append(summary);
-   field(card,"Номер запиту",quote.id);field(card,"Вартість","Потрібно узгодити окремо");
+   const summary=document.createElement("summary");summary.textContent=String(quote.id).slice(0,8)+" · "+(quoteOfferState(quote)==="accepted"?"Умови підтверджено":labels[quote.processing_status]||"Стан уточнюється")+" · "+date(quote.created_at);card.append(summary);
+   field(card,"Номер запиту",quote.id);
+   appendCustomerQuoteOffer(quote,card,version);
    for(const [label,value] of quoteDetailFields(quote.details))field(card,label,value);
    root.append(card);
   }
@@ -101,6 +103,7 @@ async function loadHistory(userId,{append=false}={}){
   field(body,"Кімнати / санвузли",(b.rooms??"—")+" / "+(b.bathrooms??"—"));
   field(body,"Площа",b.area_m2?b.area_m2+" м²":"—");
   field(body,"Примітки",b.access_notes||"—");
+  if(b.cleaning_features?.agreed_scope)field(body,"Узгоджений склад робіт",b.cleaning_features.agreed_scope);
   field(body,"Періодичність",frequencies[b.frequency]||b.frequency||"—");
   const addons=b.cleaning_features?.requested_addons||{};
   const addonLabels={balcony:"Балкон",fridge:"Холодильник",oven:"Духовка",cabinets:"Шафи"};
@@ -177,3 +180,28 @@ async function refreshCustomer(){try{await loadCustomer();}catch{note("Не вд
 refreshHistory.onclick=async()=>{if(refreshHistory.disabled)return;refreshHistory.disabled=true;try{await refreshCustomer();}finally{refreshHistory.disabled=false;}};
 db.auth.onAuthStateChange((event)=>{if(event==="TOKEN_REFRESHED")return;if(event==="SIGNED_OUT"){++customerLoadVersion;signedIn=false;hide();}setTimeout(()=>void refreshCustomer(),0);});
 void refreshCustomer();
+
+function appendCustomerQuoteOffer(quote,card,version){
+ const state=quoteOfferState(quote),o=quote.quote_offer;
+ const texts={none:'Очікуємо пропозицію координатора.',offered:'Перевірте ціну, час і склад робіт перед підтвердженням.',accepted:'Умови підтверджено. Замовлення доступне в історії.',expired:'Строк пропозиції минув. Координатор має погодити новий час.',closed:'Звернення закрито. Підтвердити пропозицію неможливо.',superseded:'Умови змінилися. Оновіть список.',unavailable:'Не вдалося перевірити пропозицію. Оновіть список.'};
+ field(card,'Погодження',texts[state]);
+ if(!o||state==='unavailable')return;
+ for(const [label,value] of quoteOfferFields(o))field(card,label,value);
+ if(state==='accepted'){field(card,'Номер замовлення',o.booking_id);return;}
+ if(state!=='offered')return;
+ const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';label.append(check,document.createTextNode(' Погоджую ціну, час і склад робіт. Після підтвердження буде створено замовлення.'));card.append(label);
+ const button=document.createElement('button');button.type='button';button.className='btn btn-primary';button.textContent='Підтвердити умови та замовлення';button.disabled=true;
+ const info=document.createElement('p');info.setAttribute('role','status');card.append(button,info);let busy=false;
+ check.addEventListener('change',()=>{button.disabled=busy||!check.checked;});
+ button.onclick=async()=>{
+  if(busy||!check.checked||version!==customerLoadVersion)return;
+  if(quoteOfferState(quote)!=='offered'){info.textContent='Строк пропозиції минув. Оновіть список.';button.disabled=true;return;}
+  busy=true;button.disabled=check.disabled=true;info.textContent='Підтверджуємо…';
+  try{const {data,error}=await db.rpc('irbi_accept_quote',{p_offer:o.id});if(version!==customerLoadVersion)return;if(error)throw error;
+   if(typeof data!=='string'||!data)throw Error('invalid_quote_receipt');
+   button.hidden=check.hidden=true;info.textContent='Умови підтверджено. Номер замовлення: '+data+'. Оновіть історію для перегляду.';
+   try{const {data:{user}}=await db.auth.getUser();if(version!==customerLoadVersion)return;if(user)await loadHistory(user.id);}catch{if(version===customerLoadVersion)info.textContent='Умови підтверджено. Номер замовлення: '+data+'. Історію не вдалося оновити; повторне підтвердження не потрібне.';}
+  }catch(error){if(version!==customerLoadVersion)return;info.textContent=quoteAgreementErrors[error.message]||'Відповідь не отримано. Повторіть підтвердження цієї пропозиції: друге замовлення не створиться.';}
+  finally{busy=false;check.disabled=false;button.disabled=!check.checked;}
+ };
+}
