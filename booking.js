@@ -1,7 +1,9 @@
+import {servicePricing,quotePrice} from "/pricing.js?v=20261219-2";
+import {withTimeout} from "/reliable-network.js?v=20261219-2";
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2.95.0";
 const db=createClient("https://xcfbzlyososeetbnrvhf.supabase.co","sb_publishable_FeIEDPRGGRrp42q6mT3ACA_JvHSrhS1");
 const $=s=>document.querySelector(s);
-const pricing={regular:[1200,1500,1800,2200],general:[2500,3200,3900,4700],move:[2900,3700,4500,5400],repair:[3000,4000,5000,null]};
+const pricing=Object.fromEntries(Object.entries(servicePricing).map(([key,item])=>[key,Object.values(item.prices)]));
 const money=x=>new Intl.NumberFormat("uk-UA").format(x)+" ₴";
 const message=x=>$("#message").textContent=x;
 const addonsList=["balcony","fridge","oven","cabinets"];
@@ -10,6 +12,10 @@ let submitting=false;
 let activeDraftKey;
 let requestToken;
 let requestTokenKey;
+let pendingBooking=null;
+let bookingUser=null,bookingName="";
+let bookingAuthVersion=0;
+let estimateMode=false;
 
 const draftFields=["service","rooms","propertyType","bathrooms","area","frequency"];
 const contactDraftFields={scheduled:32,phone:24,address:250,apartment:30,entrance:30,floor:20,notes:500};
@@ -63,15 +69,21 @@ function applyCalculatorSelection(){
  $("#rooms").value=rooms;
  for(const addon of addonsList)$("#"+addon).checked=requestParams.get(addon)==="1"&&(addon!=="balcony"||service!=="move");
 }
+function setBookingBusy(busy){
+ for(const id of [...allDraftFields,...addonsList,"agreement","estimateName"])$("#"+id).disabled=busy;
+}
 function quote(){
+ if(pendingBooking){$("#scheduled").min="";$("#scheduled").max="";}
  const service=$("#service").value,rooms=Number($("#rooms").value);
  const balcony=$("#balcony");
  balcony.disabled=service==="move";
  if(balcony.disabled)balcony.checked=false;
  const base=pricing[service]?.[rooms-1];
- if(base==null){$("#quote").textContent="Індивідуально";$("#send").disabled=true;$("#quoteNote").textContent="Для такого обсягу потрібно окремо узгодити вартість. Залиште контакт на головній сторінці.";return;}
+ $("#estimateNameField").hidden=base!=null;$("#estimateName").required=base==null;
+ if(base==null){estimateMode=true;$("#quote").textContent="Індивідуально";$("#send").disabled=submitting;$("#send").textContent="Запросити оцінку";$("#quoteNote").textContent="Передамо ім’я, телефон, тип прибирання та кількість кімнат команді для оцінки. Адреса й інші деталі залишаться в чернетці. Це не бронювання.";return;}
+ estimateMode=false;$("#send").textContent="Надіслати запит";
  const addons=addonsList.reduce((acc,key)=>({...acc,[key]:$("#"+key).checked}),{});
- const price=base+(addons.balcony&&service!=="move"?300:0)+(addons.fridge?250:0)+(addons.oven?300:0)+(addons.cabinets?300:0);
+ const price=quotePrice(service,rooms,addons);
  $("#quote").textContent=money(price);$("#quoteNote").textContent="Орієнтовно. Підтвердження потрібне перед виконанням.";
  $("#send").disabled=submitting;
 }
@@ -81,6 +93,7 @@ $("#requestForm").addEventListener("input",event=>{
 });
 $("#clearDraft").addEventListener("click",()=>{
  if(submitting||!activeDraftKey)return;
+ if(pendingBooking){message("Спочатку перевірте збереження попередньої спроби, повторивши запит з тими самими даними. Чернетку поки не видалено.");return;}
  clearDraft(activeDraftKey);
  $("#requestForm").reset();
  applyCalculatorSelection();
@@ -90,11 +103,12 @@ $("#clearDraft").addEventListener("click",()=>{
 $("#requestForm").addEventListener("submit",async event=>{
  event.preventDefault();
  if(submitting||$("#send").disabled||!$("#agreement").checked)return;
+ const submitVersion=bookingAuthVersion;
  const dt=new Date($("#scheduled").value);
  if(!Number.isFinite(dt.getTime())){message("Оберіть коректну дату.");return;}
- if(dt.getTime()<Date.now()+12*3600*1000){message("Оберіть дату щонайменше за 12 годин.");return;}
- if(dt.getTime()>Date.now()+90*24*3600*1000){message("Оберіть дату не пізніше ніж через 90 днів.");return;}
- submitting=true;
+ if(!pendingBooking&&dt.getTime()<Date.now()+12*3600*1000){message("Оберіть дату щонайменше за 12 годин.");return;}
+ if(!pendingBooking&&dt.getTime()>Date.now()+90*24*3600*1000){message("Оберіть дату не пізніше ніж через 90 днів.");return;}
+ submitting=true;setBookingBusy(true);
  saveDraft(activeDraftKey);
  $("#clearDraft").disabled=true;
  $("#send").disabled=true;
@@ -102,24 +116,59 @@ $("#requestForm").addEventListener("submit",async event=>{
  const addons={};for(const key of addonsList)addons[key]=$("#"+key).checked;
  const args={p_service:$("#service").value,p_rooms:Number($("#rooms").value),p_scheduled_at:dt.toISOString(),p_address:$("#address").value.trim(),p_property_type:$("#propertyType").value,p_bathrooms:Number($("#bathrooms").value),p_area_m2:Number($("#area").value),p_phone:$("#phone").value.trim(),p_apartment:$("#apartment").value.trim(),p_entrance:$("#entrance").value.trim(),p_floor:$("#floor").value.trim(),p_access_notes:$("#notes").value.trim(),p_frequency:$("#frequency").value,p_addons:addons};
  try{
-  const {data,error}=await db.rpc("irbi_customer_request_once",{p_request_id:requestToken,p_request:args});
+  if(estimateMode){await sendIndividualEstimate();return;}
+  if(pendingBooking&&JSON.stringify(pendingBooking)!==JSON.stringify(args))throw Error("pending_booking_changed");
+  pendingBooking=args;$("#restorePending").hidden=false;
+  try{sessionStorage.setItem(requestTokenKey+":payload",JSON.stringify(args));}catch{}
+  const {data,error}=await withTimeout(db.rpc("irbi_customer_request_once",{p_request_id:requestToken,p_request:pendingBooking}));
   if(error)throw error;
-  try{sessionStorage.removeItem(requestTokenKey);}catch{}
+  if(submitVersion!==bookingAuthVersion)return;
+  if(!data)throw Error("request_unconfirmed");
+  pendingBooking=null;
+  try{sessionStorage.removeItem(requestTokenKey+":payload");sessionStorage.removeItem(requestTokenKey);}catch{}
   clearDraft(activeDraftKey);
   activeDraftKey=null;
   $("#content").classList.add("hide");$("#success").classList.remove("hide");
   $("#receipt").textContent="Номер запиту: "+String(data).slice(0,8);
   message("Запит збережено в IRBI.");
  }catch(err){
+  if(submitVersion!==bookingAuthVersion)return;
   const validationMessages=new Set(["Оберіть час від 12 годин до 90 днів наперед","Некоректна площа","Вкажіть повну адресу","Вкажіть контактний номер телефону","Некоректна кількість санвузлів","Вкажіть тип приміщення","Некоректна періодичність","Занадто довгі примітки"]);
-  message(validationMessages.has(err.message)?err.message:err.message==="customer_required"?"Сесію завершено. Увійдіть у клієнтський кабінет і повторіть запит.":err.message==="request_changed"?"Попередній запит уже збережено з іншими параметрами. Перевірте його в кабінеті перед створенням нового.":"Не вдалося підтвердити збереження. Повторіть запит з тими самими даними — система перевірить, чи його вже створено.");
-  submitting=false;
+  if(validationMessages.has(err.message)){pendingBooking=null;try{sessionStorage.removeItem(requestTokenKey+":payload");}catch{}}
+  message(err.message==="estimate_pending_changed"?"Попередній запит на оцінку ще не підтверджено. Відновіть попередній телефон або перезавантажте сторінку перед повтором.":err.message==="pending_booking_changed"?"Є непідтверджена спроба. Відновіть попередні дані кнопкою нижче та повторіть перевірку.":validationMessages.has(err.message)?err.message:err.message==="customer_required"?"Сесію завершено. Увійдіть у клієнтський кабінет і повторіть запит.":err.message==="request_changed"?"Попередній запит уже збережено з іншими параметрами. Перевірте його в кабінеті перед створенням нового.":"Не вдалося підтвердити збереження. Повторіть запит з тими самими даними — система перевірить, чи його вже створено.");
+  submitting=false;setBookingBusy(false);
   $("#clearDraft").disabled=false;
   quote();
  }
 });
+$("#restorePending").addEventListener("click",()=>{
+ if(!pendingBooking)return;
+ const map={service:"p_service",rooms:"p_rooms",scheduled:"p_scheduled_at",address:"p_address",propertyType:"p_property_type",bathrooms:"p_bathrooms",area:"p_area_m2",phone:"p_phone",apartment:"p_apartment",entrance:"p_entrance",floor:"p_floor",notes:"p_access_notes",frequency:"p_frequency"};
+ for(const [field,key] of Object.entries(map)){
+  let value=pendingBooking[key];if(field==='scheduled'){const date=new Date(value);value=new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,23);}
+  $("#"+field).value=String(value??"");
+ }
+ for(const addon of addonsList)$("#"+addon).checked=pendingBooking.p_addons[addon]===true;
+ $("#agreement").checked=false;quote();message("Попередні дані відновлено. Підтвердьте умови та повторіть перевірку збереження.");
+});
+async function sendIndividualEstimate(){
+ if(pendingBooking)throw Error("pending_booking_changed");
+ const key="irbi.booking.estimate:"+bookingUser;
+ let payload;try{payload=JSON.parse(sessionStorage.getItem(key));}catch{}
+ if(!payload){payload={name:$("#estimateName").value.trim()||bookingName,contact:$("#phone").value.trim(),privacyAccepted:true,marketingConsent:false,website:"",service:$("#service").value,rooms:Number($("#rooms").value),requestId:crypto.randomUUID()};sessionStorage.setItem(key,JSON.stringify(payload));}
+ if(payload.contact!==$("#phone").value.trim())throw Error("estimate_pending_changed");
+ const estimateVersion=bookingAuthVersion;
+ const response=await withTimeout(fetch("https://xcfbzlyososeetbnrvhf.supabase.co/functions/v1/irbi-prelaunch-lead",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}));
+ if(!response.ok){if(response.status===400||response.status===413)sessionStorage.removeItem(key);throw Error("estimate_unconfirmed");}
+ const result=await withTimeout(response.json());if(estimateVersion!==bookingAuthVersion)return;if(result.ok!==true||!result.id)throw Error("estimate_unconfirmed");
+ sessionStorage.removeItem(key);
+ message("Запит на оцінку збережено. Номер звернення: "+result.id+". Передано контакт і тип прибирання; решта деталей залишилася у чернетці. Це не підтверджений запис на прибирання.");
+ submitting=false;setBookingBusy(false);$("#clearDraft").disabled=false;quote();
+}
 async function init(){
- const {data:{user},error}=await db.auth.getUser();
+ const version=++bookingAuthVersion;
+ const {data:{user},error}=await withTimeout(db.auth.getUser());
+ if(version!==bookingAuthVersion)return;
  if(error||!user){
   const loginHref="/portal.html?"+new URLSearchParams({next:location.pathname+location.search});
   $('main > p > a[href="/portal.html"]').href=loginHref;
@@ -131,8 +180,10 @@ async function init(){
   $("#message").after(a);
   return;
  }
- const {data:profile,error:pe}=await db.from("profiles").select("role,phone").eq("id",user.id).maybeSingle();
+ const {data:profile,error:pe}=await db.from("profiles").select("role,phone,full_name").eq("id",user.id).maybeSingle();
+ if(version!==bookingAuthVersion)return;
  if(pe||profile?.role!=="customer"){message("Запити на прибирання оформлюються з клієнтського кабінету.");return;}
+ bookingUser=user.id;bookingName=profile.full_name||"";$("#estimateName").value=bookingName;
  $("#phone").value=profile?.phone||"";
  applyCalculatorSelection();
  const repeatId=requestParams.get("repeat");
@@ -142,6 +193,7 @@ async function init(){
   const {data:previous,error:repeatError}=await db.from("bookings")
    .select("service_type,rooms,property_type,bathrooms,area_m2,address,apartment,entrance,floor,access_notes,contact_phone,frequency,cleaning_features")
    .eq("id",repeatId).eq("customer_id",user.id).maybeSingle();
+  if(version!==bookingAuthVersion)return;
   if(repeatError||!previous){requestMessage="Попередню заявку не знайдено. Можна оформити нову вручну.";}
   else {
    const fields={service:previous.service_type,rooms:previous.rooms,propertyType:previous.property_type,bathrooms:previous.bathrooms,area:previous.area_m2,address:previous.address,apartment:previous.apartment,entrance:previous.entrance,floor:previous.floor,notes:previous.access_notes,phone:previous.contact_phone,frequency:previous.frequency};
@@ -152,14 +204,21 @@ async function init(){
  }
  activeDraftKey=draftKey(user.id);
  requestTokenKey="irbi.booking.request:"+user.id;
- try{requestToken=sessionStorage.getItem(requestTokenKey);}catch{}
+ try{requestToken=sessionStorage.getItem(requestTokenKey);const raw=sessionStorage.getItem(requestTokenKey+":payload");if(raw)pendingBooking=JSON.parse(raw);}catch{}
  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestToken||""))requestToken=crypto.randomUUID();
  try{sessionStorage.setItem(requestTokenKey,requestToken);}catch{}
+ try{const estimate=JSON.parse(sessionStorage.getItem("irbi.booking.estimate:"+user.id));if(estimate&&typeof estimate.contact==='string')$("#phone").value=estimate.contact;}catch{}
  if(restoreDraft(activeDraftKey))requestMessage="Відновлено чернетку запиту. Перевірте адресу, дату й час та підтвердьте умови ще раз.";
+ try{const estimate=JSON.parse(sessionStorage.getItem("irbi.booking.estimate:"+user.id));if(estimate&&typeof estimate.contact==='string'){$("#phone").value=estimate.contact;$("#estimateName").value=estimate.name||bookingName;$("#agreement").checked=false;requestMessage="Є непідтверджений запит на оцінку. Перевірте телефон і повторіть збереження.";}}catch{}
+ $("#restorePending").hidden=!pendingBooking;
+ if(pendingBooking)requestMessage="Є непідтверджена заявка. Відновіть попередні дані та перевірте її збереження.";
  $("#content").classList.remove("hide");message(requestMessage);
  const tomorrow=new Date(Date.now()+12*3600*1000+60000);const local=new Date(tomorrow.getTime()-tomorrow.getTimezoneOffset()*60000);
  $("#scheduled").min=local.toISOString().slice(0,16);
  const latest=new Date(Date.now()+90*24*3600*1000);
  $("#scheduled").max=new Date(latest.getTime()-latest.getTimezoneOffset()*60000).toISOString().slice(0,16);quote();
 }
+db.auth.onAuthStateChange(event=>{
+ if(event==='SIGNED_OUT'){++bookingAuthVersion;bookingUser=null;$("#content").classList.add("hide");$("#requestForm").reset();message("Сесію завершено. Увійдіть повторно.");}
+});
 init().catch(()=>message("Не вдалося завантажити форму. Перевірте з’єднання та перезавантажте сторінку."));

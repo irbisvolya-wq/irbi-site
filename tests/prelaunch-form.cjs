@@ -1,7 +1,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const vm=require('node:vm'),fs=require('node:fs');
-const source=fs.readFileSync('app.js','utf8');
+const source=fs.readFileSync('pricing.js','utf8').replace(/export /g,'')+'\nconst pricing=servicePricing;\n'+fs.readFileSync('app.js','utf8').replace(/^import[^\n]+\n/gm,'');
 function fixture({storage=new Map(),fetchImpl=async()=>({ok:true,json:async()=>({ok:true,id:'lead-123'})})}={}){
  const nodes=new Map(),calls=[],documentHandlers={};let counter=0;
  const document={body:{style:{}},activeElement:null,addEventListener:(type,fn)=>documentHandlers[type]=fn};

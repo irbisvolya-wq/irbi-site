@@ -1,12 +1,8 @@
+import {servicePricing as pricing,addonPrices} from "/pricing.js?v=20261219-2";
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
 
-const pricing = {
-  regular: { name: "Підтримувальне", prices: { 1: 1200, 2: 1500, 3: 1800, 4: 2200 } },
-  general: { name: "Генеральне", prices: { 1: 2500, 2: 3200, 3: 3900, 4: 4700 } },
-  move: { name: "Заселення / виселення", prices: { 1: 2900, 2: 3700, 3: 4500, 4: 5400 } },
-  repair: { name: "Після ремонту", prices: { 1: 3000, 2: 4000, 3: 5000, 4: null } }
-};
+
 
 const serviceType = $("#serviceType");
 const rooms = $("#rooms");
@@ -38,7 +34,7 @@ function calculate() {
       card.style.opacity = isIncluded ? "0.55" : "1";
       const priceLabel = card.querySelector("b");
       if (priceLabel && checkbox.dataset.addon === "balcony") {
-        priceLabel.textContent = isIncluded ? "включено" : "від +300 ₴";
+        priceLabel.textContent = isIncluded ? "включено" : "від +" + addonPrices.balcony + " ₴";
       }
     }
 
@@ -49,7 +45,7 @@ function calculate() {
 
     if (checkbox.checked) {
       bookingParams.set(checkbox.dataset.addon, "1");
-      total += Number(checkbox.dataset.price || 0);
+      total += Number(addonPrices[checkbox.dataset.addon] || 0);
       selected.push(checkbox.nextElementSibling?.textContent?.trim() || "Додаткова робота");
     }
   });
@@ -233,3 +229,13 @@ $("#interestForm")?.addEventListener("submit", async (event) => {
 });
 
 calculate();
+
+// Keep the visible price table in sync with the calculator catalog.
+for(const row of document.querySelectorAll('[data-price-service]')){
+ const service=pricing[row.dataset.priceService];
+ const cells=row.querySelectorAll('td');
+ if(!service)continue;
+ for(let room=1;room<=4;room++)cells[room].textContent=service.prices[room]==null?'індивідуально':(row.dataset.priceService==='repair'?'від ':'')+formatMoney(service.prices[room]);
+}
+const serviceCards=[...document.querySelectorAll('.service-card')];
+Object.values(pricing).forEach((service,index)=>{const label=serviceCards[index]?.querySelector('.price-tag');if(label)label.textContent='від '+formatMoney(service.prices[1]);});

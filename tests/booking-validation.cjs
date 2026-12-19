@@ -1,10 +1,10 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const source=fs.readFileSync('booking.js','utf8').split('\n').slice(2).join('\n').replace(/init\(\)\.catch\([^\n]+\);\s*$/,'');
+const source=fs.readFileSync('booking.js','utf8').replace(/^import[^\n]+\n/gm,'').replace(/^const db=createClient[^\n]*\n/m,'').replace(/db\.auth\.onAuthStateChange\(event=>\{[\s\S]*?\n\}\);/,'').replace(/init\(\)\.catch\([^\n]+\);\s*$/,'');
 function setup(error=null){
  const nodes={},calls=[];
  const $=id=>nodes[id]??={value:'',checked:false,disabled:false,textContent:'',listeners:{},classList:{add(){},remove(){}},addEventListener(name,fn){this.listeners[name]=fn;}};
- const ctx=vm.createContext({document:{querySelector:$},location:{search:''},URLSearchParams,Intl,Date,Number,Object,Set,String,JSON,sessionStorage:{removeItem(){}},db:{rpc:async(name,args)=>{calls.push({name,args});return {data:'receipt',error};}}});
- vm.runInContext(source,ctx);
+ const ctx=vm.createContext({document:{querySelector:$},location:{search:''},withTimeout:p=>p,URLSearchParams,Intl,Date,Number,Object,Set,String,JSON,sessionStorage:{removeItem(){}},db:{rpc:async(name,args)=>{calls.push({name,args});return {data:'receipt',error};}}});
+ vm.runInContext(fs.readFileSync('pricing.js','utf8').replace(/export /g,'')+'\n'+source,ctx);
  for(const [id,value] of Object.entries({service:'regular',rooms:'2',scheduled:new Date(Date.now()+13*3600000).toISOString(),area:'50',bathrooms:'1',propertyType:'apartment',frequency:'once',address:'Test street 12',phone:'+380123456789'}))$('#'+id).value=value;
  $('#agreement').checked=true;
  return {ctx,$,calls,submit:()=>$('#requestForm').listeners.submit({preventDefault(){}})};

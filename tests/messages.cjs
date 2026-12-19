@@ -9,8 +9,8 @@ function fixture(){
  elements['#booking'].value='order-a';elements['#reply'].value='Вітаємо';
  let rpcCount=0;const pending=[];
  const db={rpc:async()=>{rpcCount++;return {error:null};},from:()=>({select:()=>({eq:()=>({order:()=>({limit:()=>new Promise((resolve,reject)=>pending.push({resolve,reject}))})})})})};
- const context=vm.createContext({createClient:()=>db,document:{querySelector:s=>elements[s],createElement:()=>({})},console});
- const source=fs.readFileSync('messages.js','utf8').replace(/^import[^\n]+\n/,'').replace(/load\(\)\.catch\(e=>info\(e.message\)\);\s*$/,'');
+ const context=vm.createContext({sendMessageOnce:async(db,id,body)=>{const r=await db.rpc("irbi_send_booking_message_once",{p_booking:id,p_body:body});if(r.error)throw r.error;return r.data;},readMessageDraft:()=>"",saveMessageDraft:()=>{},createClient:()=>db,document:{querySelector:s=>elements[s],createElement:()=>({})},console});
+ const source=fs.readFileSync('messages.js','utf8').replace(/^import[^\n]+\n/gm,'').replace(/db\.auth\.onAuthStateChange\(event=>\{[\s\S]*?\n\}\);/,'').replace(/load\(\)\.catch\(e=>info\(e.message\)\);\s*$/,'');
  vm.runInContext(source,context);
  return {elements,pending,handlers,button,refresh:()=>context.refresh(),rpcCount:()=>rpcCount,submit:()=>handlers['replyForm:submit']({preventDefault(){},currentTarget:elements['#replyForm']})};
 }

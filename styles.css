@@ -186,3 +186,12 @@ section[id]{scroll-margin-top:100px}
 @media(max-width:680px){.nav{gap:8px}.nav>.btn{font-size:.875rem;padding:10px}.brand{font-size:20px;gap:6px}.brand-mark{width:30px;height:30px}.modal-card{padding:24px 18px}.modal-close{min-width:44px;min-height:44px}.modal-card h3{padding-right:32px}}
 @media(max-width:370px){.nav{height:auto;min-height:68px;flex-wrap:wrap;padding:10px 0}.nav>.btn{flex:1}.nav>.brand{width:100%}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition:none!important;animation:none!important}}
+
+textarea{font:inherit;max-width:100%;resize:vertical}
+button,.btn,input,select{min-height:44px}
+input[type="checkbox"],input[type="radio"]{min-height:0}
+.portal-actions{display:flex;gap:10px;flex-wrap:wrap}
+.notice,.chat{overflow-wrap:anywhere}
+@media(max-width:680px){.portal-card,.card{min-width:0}table{display:block;max-width:100%;overflow-x:auto}.wrap{padding:12px!important}input,select,textarea{font-size:1rem}button,.btn{max-width:100%;white-space:normal;overflow-wrap:anywhere}}
+
+[hidden]{display:none!important}

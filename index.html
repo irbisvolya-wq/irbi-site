@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261219-1" />
+  <link rel="stylesheet" href="styles.css?v=20261219-2" />
 </head>
 <body>
   <a class="skip-link" href="#top">Перейти до вмісту</a>
@@ -130,10 +130,10 @@
               <tr><th>Послуга</th><th>1 кім.</th><th>2 кім.</th><th>3 кім.</th><th>4 кім.</th></tr>
             </thead>
             <tbody>
-              <tr><td>Підтримувальне</td><td>1 200 ₴</td><td>1 500 ₴</td><td>1 800 ₴</td><td>2 200 ₴</td></tr>
-              <tr><td>Генеральне</td><td>2 500 ₴</td><td>3 200 ₴</td><td>3 900 ₴</td><td>4 700 ₴</td></tr>
-              <tr><td>Заселення / виселення</td><td>2 900 ₴</td><td>3 700 ₴</td><td>4 500 ₴</td><td>5 400 ₴</td></tr>
-              <tr><td>Після ремонту</td><td>від 3 000 ₴</td><td>від 4 000 ₴</td><td>від 5 000 ₴</td><td>індивідуально</td></tr>
+              <tr data-price-service="regular"><td>Підтримувальне</td><td>1 200 ₴</td><td>1 500 ₴</td><td>1 800 ₴</td><td>2 200 ₴</td></tr>
+              <tr data-price-service="general"><td>Генеральне</td><td>2 500 ₴</td><td>3 200 ₴</td><td>3 900 ₴</td><td>4 700 ₴</td></tr>
+              <tr data-price-service="move"><td>Заселення / виселення</td><td>2 900 ₴</td><td>3 700 ₴</td><td>4 500 ₴</td><td>5 400 ₴</td></tr>
+              <tr data-price-service="repair"><td>Після ремонту</td><td>від 3 000 ₴</td><td>від 4 000 ₴</td><td>від 5 000 ₴</td><td>індивідуально</td></tr>
             </tbody>
           </table>
         </div>
@@ -313,6 +313,6 @@
   </div>
 
   <noscript><p class="container">Для розрахунку та надсилання контакту увімкніть JavaScript у браузері.</p></noscript>
-  <script src="app.js?v=20261219-1"></script>
+  <script type="module" src="app.js?v=20261219-2"></script>
 </body>
 </html>

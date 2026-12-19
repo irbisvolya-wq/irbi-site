@@ -1,3 +1,4 @@
+import {readPhotoAttempt,savePhotoOnce} from "/recoverable-photo.js?v=20261219-2";
 import {nextStep,readableError,issueCategories,issueStatuses,photoPurposes,mountConnectionNotice} from "/workplace-copy.js?v=20261217-1";
 import {mountBookingChanges} from "/booking-changes.js?v=20261125-1";
 import {loadVisibleOrders} from "/order-list.js?v=20261125-2";
@@ -141,6 +142,7 @@ supabase.auth.onAuthStateChange((event)=>{
   $("#resetPassword").focus();
  }
 });
+let dashboardVersion=0;
 let rendering=false,renderQueued=false;
 async function render(){
  if(rendering){renderQueued=true;return;}
@@ -149,17 +151,20 @@ async function render(){
  catch{ $("#ordersStatus").textContent="Не вдалося оновити кабінет. Перевірте з’єднання та повторіть спробу."; }
  finally{rendering=false;if(renderQueued){renderQueued=false;return render();}}
 }
-async function renderDashboard(){const {data:{user}}=await supabase.auth.getUser();$("#authPanel").classList.toggle("hidden",!!user);$("#dashboard").classList.toggle("hidden",!user||recovering);$("#resetPanel").classList.toggle("hidden",!recovering);if(recovering){$("#authPanel").classList.add("hidden");return;}if(!user)return;const {data:profile,error:profileError}=await supabase.from("profiles").select("id,full_name,role").eq("id",user.id).maybeSingle();if(profileError){$("#staffNav").classList.add("hidden");$("#customerRequestNav").classList.add("hidden");$("#ordersBody").replaceChildren();panel.replaceChildren();$("#accountInfo").textContent="";$("#roleNotice").textContent="Помилка перевірки ролі. Оновіть замовлення або зверніться до підтримки.";return;}const role=["customer","cleaner","dispatcher","admin"].includes(profile?.role)?profile.role:"customer";$("#staffNav").classList.toggle("hidden",role==="customer");$("#messagesLink").classList.toggle("hidden",!["admin","dispatcher"].includes(role));$("#attentionLink").classList.toggle("hidden",!["admin","dispatcher"].includes(role));$("#leadsLink").classList.toggle("hidden",!["admin","dispatcher"].includes(role));$("#customerRequestNav").classList.toggle("hidden",role!=="customer");
+async function renderDashboard(){const version=++dashboardVersion;const {data:{user},error:authError}=await supabase.auth.getUser();if(version!==dashboardVersion)return;if(authError){$("#dashboard").classList.add("hidden");$("#authPanel").classList.remove("hidden");$("#authMessage").textContent="Не вдалося перевірити сесію. Повторіть вхід або оновіть сторінку.";return;}$("#authPanel").classList.toggle("hidden",!!user);$("#dashboard").classList.toggle("hidden",!user||recovering);$("#resetPanel").classList.toggle("hidden",!recovering);if(recovering){$("#authPanel").classList.add("hidden");return;}if(!user)return;const {data:profile,error:profileError}=await supabase.from("profiles").select("id,full_name,role").eq("id",user.id).maybeSingle();if(version!==dashboardVersion)return;if(profileError){$("#staffNav").classList.add("hidden");$("#customerRequestNav").classList.add("hidden");$("#ordersBody").replaceChildren();panel.replaceChildren();$("#accountInfo").textContent="";$("#roleNotice").textContent="Помилка перевірки ролі. Оновіть замовлення або зверніться до підтримки.";return;}const role=["customer","cleaner","dispatcher","admin"].includes(profile?.role)?profile.role:"customer";$("#staffNav").classList.toggle("hidden",role==="customer");$("#messagesLink").classList.toggle("hidden",!["admin","dispatcher"].includes(role));$("#attentionLink").classList.toggle("hidden",!["admin","dispatcher"].includes(role));$("#leadsLink").classList.toggle("hidden",!["admin","dispatcher"].includes(role));$("#customerRequestNav").classList.toggle("hidden",role!=="customer");
 $("#earningsLink").classList.toggle("hidden",role!=="cleaner");
 $("#staffManagementLink").classList.toggle("hidden",role!=="admin");
 $("#financeManagementLink").classList.toggle("hidden",role!=="admin");
-$("#dashboardTitle").textContent=role==="admin"?"Панель адміністратора":role==="dispatcher"?"Панель координатора":role==="cleaner"?"Кабінет клінера":"Кабінет клієнта";$("#accountInfo").textContent=(profile?.full_name||user.email)+" · "+user.email;$("#roleNotice").textContent=role==="admin"||role==="dispatcher"?"Керуйте робочими замовленнями та графіком. Фінанси й персонал доступні лише адміністратору.":role==="cleaner"?"Тут ваші призначені роботи, статуси та чек-листи.":"Тут можна надіслати запит на прибирання. Час і остаточну ціну підтвердить команда IRBI.";$("#ordersTitle").textContent=role==="cleaner"?"Призначені замовлення":role==="admin"||role==="dispatcher"?"Замовлення компанії":"Мої замовлення";$("#ordersStatus").textContent="Завантаження…";$("#ordersBody").replaceChildren();panel.replaceChildren();let orders,hasMore;try{({orders,hasMore}=await loadVisibleOrders(supabase,role,user.id,visibleOrderLimit,focusedOrderId));}catch{$("#ordersStatus").textContent="Немає доступу до даних або помилка завантаження.";return;}$("#ordersBody").replaceChildren();for(const order of orders||[]){const tr=document.createElement("tr");for(const item of [order.id.slice(0,8),order.scheduled_at?new Date(order.scheduled_at).toLocaleString("uk-UA"):"—",(statusLabels[order.status]||order.status),order.total==null?"—":order.total+" ₴"]){const td=document.createElement("td");td.textContent=item;tr.append(td);}$("#ordersBody").append(tr);}$("#ordersStatus").textContent=orders?.length?(focusedOrderId?"Показано обране замовлення.":""):(focusedOrderId?"Замовлення не знайдено або немає доступу.":"Поки немає замовлень.");document.querySelector("#allOrdersLink")?.remove();if(focusedOrderId){const all=document.createElement("a");all.id="allOrdersLink";all.className="btn btn-secondary";all.href="/portal.html";all.textContent="Усі замовлення";$("#ordersStatus").after(all);}document.querySelector("#moreOrders")?.remove();if(hasMore){const more=document.createElement("button");more.id="moreOrders";more.type="button";more.className="btn btn-secondary";more.textContent="Показати ще 50 замовлень";more.onclick=async()=>{if(more.disabled)return;more.disabled=true;visibleOrderLimit+=50;try{await render();}catch{$("#ordersStatus").textContent="Не вдалося завантажити замовлення. Повторіть спробу.";}finally{more.disabled=false;}};$("#ordersStatus").after(more);}if(role!=="customer") await staffPanel(role,user,orders||[]);}
+$("#dashboardTitle").textContent=role==="admin"?"Панель адміністратора":role==="dispatcher"?"Панель координатора":role==="cleaner"?"Кабінет клінера":"Кабінет клієнта";$("#accountInfo").textContent=(profile?.full_name||user.email)+" · "+user.email;$("#roleNotice").textContent=role==="admin"||role==="dispatcher"?"Керуйте робочими замовленнями та графіком. Фінанси й персонал доступні лише адміністратору.":role==="cleaner"?"Тут ваші призначені роботи, статуси та чек-листи.":"Тут можна надіслати запит на прибирання. Час і остаточну ціну підтвердить команда IRBI.";$("#ordersTitle").textContent=role==="cleaner"?"Призначені замовлення":role==="admin"||role==="dispatcher"?"Замовлення компанії":"Мої замовлення";$("#ordersStatus").textContent="Завантаження…";$("#ordersBody").replaceChildren();panel.replaceChildren();let orders,hasMore;try{({orders,hasMore}=await loadVisibleOrders(supabase,role,user.id,visibleOrderLimit,focusedOrderId));}catch{$("#ordersStatus").textContent="Немає доступу до даних або помилка завантаження.";return;}if(version!==dashboardVersion)return;$("#ordersBody").replaceChildren();for(const order of orders||[]){const tr=document.createElement("tr");for(const item of [order.id.slice(0,8),order.scheduled_at?new Date(order.scheduled_at).toLocaleString("uk-UA"):"—",(statusLabels[order.status]||order.status),order.total==null?"—":order.total+" ₴"]){const td=document.createElement("td");td.textContent=item;tr.append(td);}$("#ordersBody").append(tr);}$("#ordersStatus").textContent=orders?.length?(focusedOrderId?"Показано обране замовлення.":""):(focusedOrderId?"Замовлення не знайдено або немає доступу.":"Поки немає замовлень.");document.querySelector("#allOrdersLink")?.remove();if(focusedOrderId){const all=document.createElement("a");all.id="allOrdersLink";all.className="btn btn-secondary";all.href="/portal.html";all.textContent="Усі замовлення";$("#ordersStatus").after(all);}document.querySelector("#moreOrders")?.remove();if(hasMore){const more=document.createElement("button");more.id="moreOrders";more.type="button";more.className="btn btn-secondary";more.textContent="Показати ще 50 замовлень";more.onclick=async()=>{if(more.disabled)return;more.disabled=true;visibleOrderLimit+=50;try{await render();}catch{$("#ordersStatus").textContent="Не вдалося завантажити замовлення. Повторіть спробу.";}finally{more.disabled=false;}};$("#ordersStatus").after(more);}if(role!=="customer") {const staged=document.createElement("div");await staffPanel(role,user,orders||[],staged);if(version===dashboardVersion)panel.replaceChildren(staged);}}
 const panel=document.createElement("div");panel.className="portal-card";panel.id="staffPanel";$("#dashboard").append(panel);
 const refreshOrders=document.createElement("button");refreshOrders.type="button";refreshOrders.className="btn btn-secondary";refreshOrders.textContent="Оновити замовлення";$("#ordersStatus").before(refreshOrders);
 refreshOrders.onclick=async()=>{if(refreshOrders.disabled)return;refreshOrders.disabled=true;try{await render();}finally{refreshOrders.disabled=false;}};
-supabase.auth.onAuthStateChange((event)=>{if(event!=="TOKEN_REFRESHED")setTimeout(()=>void render(),0);});
+supabase.auth.onAuthStateChange((event)=>{
+ if(event==='SIGNED_OUT'){++dashboardVersion;$("#dashboard").classList.add("hidden");$("#ordersBody").replaceChildren();panel.replaceChildren();$("#accountInfo").textContent="";$("#authPanel").classList.remove("hidden");}
+ if(event!=="TOKEN_REFRESHED")setTimeout(()=>void render(),0);
+});
 const statusNext={assigned:["accept","Прийняти"],accepted:["depart","Виїхав"],en_route:["arrive","На місці"],arrived:["start","Почати"],in_progress:["finish","Завершити"]};
-async function staffPanel(role,user,orders){
+async function staffPanel(role,user,orders,panel){
  panel.replaceChildren();panel.classList.remove("hidden");
  const h=document.createElement("h2");h.textContent=role==="cleaner"?"Завдання клінера":"Координація замовлень";panel.append(h);await renderSchedule(role,user,orders,panel);
  let cleaners=[];if(role!=="cleaner"){const r=await supabase.from("profiles").select("id,full_name").eq("role","cleaner");cleaners=r.data||[];}
@@ -273,14 +278,27 @@ async function showPhotos(b,block,info,role){
  const file=document.createElement("input");file.type="file";file.setAttribute("aria-label","Фото замовлення");file.accept="image/jpeg,image/png,image/webp";container.append(file);
  const kind=document.createElement("select");for(const [v,t] of [["before","До"],["after","Після"],["issue","Проблема"],["other","Інше"]]){const o=document.createElement("option");o.value=v;o.textContent=t;kind.append(o);}container.append(kind);
  const caption=document.createElement("input");caption.placeholder="Короткий опис";caption.maxLength=500;container.append(caption);
- const send=document.createElement("button");send.className="btn btn-primary";send.textContent="Завантажити фото";send.onclick=async()=>{
- const image=file.files?.[0];if(!image||image.size>10*1024*1024||!["image/jpeg","image/png","image/webp"].includes(image.type)){info.textContent="Оберіть JPG, PNG або WebP до 10 МБ.";return;}
- send.disabled=true;const ext=image.type==="image/jpeg"?"jpg":image.type==="image/png"?"png":"webp";const path=b.id+"/"+crypto.randomUUID()+"."+ext;
- const upload=await supabase.storage.from("irbi-job-photos").upload(path,image,{contentType:image.type,upsert:false});
- if(upload.error){info.textContent=readableError(upload.error,"Не вдалося завантажити фото. Перевірте інтернет, згоду на фото та статус замовлення.");send.disabled=false;return;}
- const record=await supabase.rpc("irbi_register_photo",{p_booking:b.id,p_path:path,p_purpose:kind.value,p_caption:caption.value,p_issue:null});
- if(record.error){info.textContent="Файл завантажено, але прив’язка до замовлення не підтверджена. Оновіть фото та зверніться до координатора перед повторним завантаженням.";send.disabled=false;return;}
- container.remove();await showPhotos(b,block,info,role);send.disabled=false;
+ let photoUser;
+ try{const auth=await supabase.auth.getUser();if(auth.error||!auth.data.user)throw Error('session');photoUser=auth.data.user.id;}catch{info.textContent="Увійдіть повторно, щоб завантажити фото.";return;}
+ kind.setAttribute("aria-label","Тип фото");caption.setAttribute("aria-label","Опис фото");
+ const send=document.createElement("button");send.type="button";send.className="btn btn-primary";
+ function restorePhoto(){
+  try{const pending=readPhotoAttempt(photoUser,b.id);send.textContent=pending?"Відновити збереження фото":"Завантажити фото";
+   kind.disabled=caption.disabled=!!pending;
+   if(pending){kind.value=pending.purpose;caption.value=pending.caption;info.textContent="Є незавершене фото: "+pending.name+". Натисніть «Відновити збереження фото». Якщо файл не встиг завантажитися, оберіть той самий файл.";}
+  }catch{send.disabled=true;info.textContent="Не вдалося прочитати незавершене фото. Зверніться до координатора перед новою спробою.";}
+ }
+ restorePhoto();
+ send.onclick=async()=>{
+  if(send.disabled)return;
+  send.disabled=true;file.disabled=true;kind.disabled=true;caption.disabled=true;
+  info.textContent="Зберігаємо фото. Не закривайте сторінку…";
+  let saved=false;
+  try{await savePhotoOnce(supabase,photoUser,b.id,file.files?.[0],kind.value,caption.value);saved=true;}
+  catch(error){info.textContent=error.message==='photo_reselect_required'?"Оберіть той самий файл для відновлення завантаження.":readableError(error,"Збереження не підтверджено. Повторіть відновлення — номер фото залишиться тим самим.");}
+  finally{send.disabled=false;file.disabled=false;}
+  if(saved){info.textContent="Фото збережено.";container.remove();try{await showPhotos(b,block,info,role);}catch{info.textContent="Фото збережено. Оновіть список фотографій.";}}
+  else {const status=info.textContent;restorePhoto();info.textContent=status;}
  };container.append(send);
 }
 async function showIssues(bookingId,role,block,info){

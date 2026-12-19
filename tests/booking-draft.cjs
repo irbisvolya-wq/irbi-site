@@ -5,9 +5,9 @@ function fixture(){
  const nodes={},stored=new Map(),handlers={};
  const values={service:'regular',rooms:'2',propertyType:'apartment',bathrooms:'1',area:'50',frequency:'once',scheduled:'2026-12-15T10:00',phone:'+380123456789',address:'Вулиця Тестова, 12',apartment:'5',entrance:'2',floor:'3',notes:'Зателефонувати перед приїздом'};
  const $=key=>nodes[key]??={value:values[key.slice(1)]||'',checked:key==='#agreement',disabled:false,textContent:'',addEventListener:(event,fn)=>handlers[key+':'+event]=fn,reset(){for(const [key,node] of Object.entries(nodes)){node.value=values[key.slice(1)]||'';node.checked=false;}}};
- const source=fs.readFileSync('booking.js','utf8').replace(/^import[^\n]+\n/,'').replace(/init\(\)\.catch\([^\n]+\);\s*$/,'');
- const ctx=vm.createContext({createClient:()=>({}),document:{querySelector:$},location:{search:''},URLSearchParams,sessionStorage:{getItem:key=>stored.get(key)??null,setItem:(key,value)=>stored.set(key,value),removeItem:key=>stored.delete(key)},console});
- vm.runInContext(source,ctx);vm.runInContext("activeDraftKey='draft';",ctx);
+ const source=fs.readFileSync('booking.js','utf8').replace(/^import[^\n]+\n/gm,'').replace(/db\.auth\.onAuthStateChange\(event=>\{[\s\S]*?\n\}\);/,'').replace(/init\(\)\.catch\([^\n]+\);\s*$/,'');
+ const ctx=vm.createContext({createClient:()=>({}),document:{querySelector:$},location:{search:''},withTimeout:p=>p,URLSearchParams,sessionStorage:{getItem:key=>stored.get(key)??null,setItem:(key,value)=>stored.set(key,value),removeItem:key=>stored.delete(key)},console});
+ vm.runInContext(fs.readFileSync('pricing.js','utf8').replace(/export /g,'')+'\n'+source,ctx);vm.runInContext("activeDraftKey='draft';",ctx);
  return {ctx,stored,$,handlers,run:code=>vm.runInContext(code,ctx)};
 }
 test('reload restores contact, address, time and cleaning fields without restoring consent',()=>{

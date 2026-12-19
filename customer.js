@@ -1,3 +1,4 @@
+import {sendMessageOnce,readMessageDraft,saveMessageDraft} from "/recoverable-message.js?v=20261219-2";
 import {nextStep,readableError} from "/workplace-copy.js?v=20261217-1";
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2.95.0";
 const db=createClient("https://xcfbzlyososeetbnrvhf.supabase.co","sb_publishable_FeIEDPRGGRrp42q6mT3ACA_JvHSrhS1");
@@ -100,6 +101,8 @@ async function loadHistory(userId){
   const history=document.createElement("div");chat.append(chatStatus,history);
   const form=document.createElement("form"),input=document.createElement("textarea"),send=document.createElement("button");
   input.rows=3;input.maxLength=2000;input.required=true;input.placeholder="Ваше запитання команді IRBI";input.style.cssText="width:100%;max-width:100%;padding:10px";
+  input.value=readMessageDraft(userId,b.id);
+  input.addEventListener("input",()=>saveMessageDraft(userId,b.id,input.value));
   send.type="submit";send.className="btn btn-primary";send.textContent="Надіслати повідомлення";form.append(input,send);
   let chatRefreshVersion=0;
   async function refreshChat(){
@@ -115,11 +118,10 @@ async function loadHistory(userId){
    e.preventDefault();if(send.disabled||!input.value.trim())return;
    send.disabled=true;input.disabled=true;chatStatus.textContent="Надсилаємо…";
    try{
-    const {error}=await db.rpc("irbi_send_booking_message",{p_booking:b.id,p_body:input.value.trim()});
-    if(error)throw error;
+    await sendMessageOnce(db,b.id,input.value.trim());
     input.value="";
     try{await refreshChat();}catch{chatStatus.textContent="Повідомлення надіслано. Оновіть заявку, щоб завантажити переписку.";}
-   }catch{chatStatus.textContent="Не вдалося надіслати повідомлення. Текст збережено у полі. Перевірте переписку перед повторним надсиланням, щоб не створити дублікат.";}
+   }catch{chatStatus.textContent="Збереження повідомлення не підтверджено. Повторіть з тим самим текстом — система перевірить попередню спробу. Якщо текст змінено, відкрийте заявку повторно, щоб відновити попередній.";}
    finally{send.disabled=false;input.disabled=false;}
   });
   chat.append(form);body.append(chat);
