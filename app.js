@@ -73,17 +73,28 @@ function calculate() {
   el.addEventListener("change", calculate);
 });
 
+let modalTrigger;
 function openModal() {
+  modalTrigger = document.activeElement;
   const modal = $("#interestModal");
   modal.classList.add("show");
   modal.setAttribute("aria-hidden", "false");
-  $("#interestName")?.focus();
+  document.querySelector("main").inert = true;
+  document.querySelector("header").inert = true;
+  document.querySelector("footer").inert = true;
+  document.body.style.overflow = "hidden";
+  ($("#interestName").disabled ? $("#privacyAccepted") : $("#interestName"))?.focus();
 }
 
 function closeModal() {
   const modal = $("#interestModal");
   modal.classList.remove("show");
   modal.setAttribute("aria-hidden", "true");
+  document.querySelector("main").inert = false;
+  document.querySelector("header").inert = false;
+  document.querySelector("footer").inert = false;
+  document.body.style.overflow = "";
+  modalTrigger?.focus();
 }
 
 $("#openInterest")?.addEventListener("click", openModal);
@@ -94,52 +105,131 @@ $("#interestModal")?.addEventListener("click", (event) => {
 });
 
 document.addEventListener("keydown", (event) => {
+  if (!$("#interestModal").classList.contains("show")) return;
   if (event.key === "Escape") closeModal();
+  if (event.key === "Tab") {
+    const controls = [...$("#interestModal").querySelectorAll('button, input, a[href]')]
+      .filter(el => !el.disabled && el.tabIndex !== -1 && !el.closest('[aria-hidden="true"]'));
+    const first = controls[0], last = controls.at(-1);
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  }
 });
+
+const interestStorageKey = "irbi.prelaunch.pending.v1";
+let pendingInterest = null;
+let interestSending = false;
+function validPending(value) {
+  return value && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.requestId)
+    && typeof value.name === "string" && value.name.length >= 2 && value.name.length <= 120
+    && typeof value.contact === "string" && value.contact.length <= 255
+    && (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.contact) || /^\+?[0-9 ()-]{9,20}$/.test(value.contact))
+    && value.privacyAccepted === true && typeof value.marketingConsent === "boolean"
+    && Object.hasOwn(pricing, value.service) && Number.isInteger(value.rooms) && value.rooms >= 1 && value.rooms <= 4
+    && value.website === "";
+}
+function storePendingInterest() {
+  try {
+    if (pendingInterest) sessionStorage.setItem(interestStorageKey, JSON.stringify(pendingInterest));
+    else sessionStorage.removeItem(interestStorageKey);
+  } catch { /* The current page still retains the request if browser storage is unavailable. */ }
+}
+function updateInterestControls() {
+  const form = $("#interestForm");
+  for (const id of ["interestName", "interestContact", "marketingConsent"]) {
+    $("#" + id).disabled = interestSending || !!pendingInterest;
+  }
+  $("#privacyAccepted").disabled = interestSending;
+  form.querySelector('button[type="submit"]').disabled = interestSending;
+  form.querySelector('button[type="submit"]').textContent = interestSending ? "Надсилаємо…" : pendingInterest ? "Перевірити збереження" : "Залишити контакт";
+  form.setAttribute("aria-busy", String(interestSending));
+}
+try {
+  const saved = JSON.parse(sessionStorage.getItem(interestStorageKey));
+  if (validPending(saved)) {
+    pendingInterest = saved;
+    $("#interestName").value = saved.name;
+    $("#interestContact").value = saved.contact;
+    $("#marketingConsent").checked = saved.marketingConsent;
+    $("#privacyAccepted").checked = false;
+    $("#interestStatus").textContent = "Є непідтверджена спроба. Перевірте контакт, підтвердьте згоду й натисніть «Перевірити збереження». Повтор перевіряє ту саму заявку.";
+  } else if (saved) sessionStorage.removeItem(interestStorageKey);
+} catch { /* Invalid or unavailable storage must not prevent opening the form. */ }
+updateInterestControls();
+
+function normalizeContact(value) {
+  const contact = value.trim();
+  if (contact.includes("@")) return contact;
+  // Only remove phone formatting; do not turn arbitrary text into a valid number.
+  if (!/^\+?[0-9 ()-]+$/.test(contact)) return contact;
+  const digits = contact.replace(/\D/g, "");
+  if (/^0\d{9}$/.test(digits)) return "+38" + digits;
+  if (/^380\d{9}$/.test(digits)) return "+" + digits;
+  return (contact.startsWith("+") ? "+" : "") + digits;
+}
 
 $("#interestForm")?.addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = $("#interestForm");
-  const button = form.querySelector('button[type="submit"]');
   const success = $("#interestSuccess");
   const status = $("#interestStatus");
-  if (button.disabled) return;
-  const payload = {
+  if (interestSending || !form.reportValidity()) return;
+  if (!$("#privacyAccepted").checked) {
+    status.textContent = "Підтвердіть згоду на обробку контактних даних.";
+    return;
+  }
+  const payload = pendingInterest || {
     name: $("#interestName").value.trim(),
-    contact: $("#interestContact").value.trim(),
-    privacyAccepted: $("#privacyAccepted").checked,
+    contact: normalizeContact($("#interestContact").value),
+    privacyAccepted: true,
     marketingConsent: $("#marketingConsent").checked,
     website: $("#interestWebsite").value,
     service: serviceType.value,
     rooms: Number(rooms.value),
-    requestId: form.dataset.requestId || crypto.randomUUID()
+    requestId: crypto.randomUUID()
   };
-  if (!payload.privacyAccepted) { status.textContent = "Підтвердіть ознайомлення з умовами обробки даних."; return; }
-  const signature = JSON.stringify({ ...payload, requestId: undefined });
-  if (form.dataset.requestPayload && form.dataset.requestPayload !== signature) {
-    status.textContent = "Попередня спроба не підтверджена. Відновіть попередні дані та повторіть надсилання, щоб уникнути дублювання.";
+  if (!validPending(payload)) {
+    status.textContent = "Вкажіть ім’я від 2 до 120 символів та коректний телефон або email.";
     return;
   }
-  form.dataset.requestId = payload.requestId;
-  form.dataset.requestPayload = signature;
-  button.disabled = true;
+  pendingInterest = payload;
+  storePendingInterest();
+  interestSending = true;
+  success.hidden = true;
+  updateInterestControls();
   status.textContent = "Надсилаємо заявку…";
   try {
     const response = await fetch("https://xcfbzlyososeetbnrvhf.supabase.co/functions/v1/irbi-prelaunch-lead", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(20000)
     });
-    if (!response.ok) throw new Error("Не вдалося зберегти заявку");
+    if (!response.ok) {
+      // Only these explicit validation responses confirm that no write was attempted.
+      if ([400, 413].includes(response.status)) {
+        pendingInterest = null;
+        storePendingInterest();
+        status.textContent = "Перевірте ім’я, телефон або email та згоду на обробку даних.";
+      } else if (response.status === 429) {
+        status.textContent = "Забагато спроб. Спробуйте пізніше — номер вашої заявки збережено для повтору.";
+      } else {
+        throw new Error("save_unconfirmed");
+      }
+      return;
+    }
     const result = await response.json();
-    if (result.ok !== true || !result.id) throw new Error("Сервер не підтвердив збереження");
+    if (result.ok !== true || typeof result.id !== "string" || !result.id.trim()) throw new Error("save_unconfirmed");
+    pendingInterest = null;
+    storePendingInterest();
+    form.reset();
+    success.textContent = "Дякуємо! Контакт збережено. Номер звернення: " + result.id + ".";
     success.hidden = false;
     status.textContent = "";
-    form.reset();
-    delete form.dataset.requestId;
-    delete form.dataset.requestPayload;
-    window.setTimeout(() => { success.hidden = true; }, 6000);
   } catch {
-    status.textContent = "Заявку не вдалося надіслати. Спробуйте ще раз пізніше.";
-  } finally { button.disabled = false; }
+    status.textContent = "Збереження поки не підтверджено. Перевірте інтернет і натисніть «Перевірити збереження». Повтор не створить другу заявку.";
+  } finally {
+    interestSending = false;
+    updateInterestControls();
+  }
 });
 
 calculate();

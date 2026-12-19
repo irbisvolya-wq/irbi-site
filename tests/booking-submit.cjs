@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const vm=require('node:vm'),fs=require('node:fs');
 function fixture(responses){
  const elements={},handlers={},removed=[],calls=[];
- const values={service:'regular',rooms:'1',scheduled:'2026-12-15T10:00',address:'Test address 1',propertyType:'apartment',bathrooms:'1',area:'35',phone:'+380000000000',apartment:'',entrance:'',floor:'',notes:'',frequency:'once'};
+ const values={service:'regular',rooms:'1',scheduled:new Date(Date.now()+48*3600*1000).toISOString().slice(0,16),address:'Test address 1',propertyType:'apartment',bathrooms:'1',area:'35',phone:'+380000000000',apartment:'',entrance:'',floor:'',notes:'',frequency:'once'};
  const $=s=>elements[s]??={value:values[s.slice(1)]||'',checked:s==='#agreement',disabled:false,textContent:'',classList:{add(){},remove(){}},addEventListener(t,f){handlers[s+':'+t]=f;}};
  const db={rpc:async(name,args)=>{calls.push({name,args});const r=responses.shift();if(r instanceof Error)throw r;return r;}};
  let source=fs.readFileSync('booking.js','utf8').replace(/^import[^\n]+\n/,'');source=source.replace(/init\(\)\.catch\([^\n]+\);\s*$/,'');

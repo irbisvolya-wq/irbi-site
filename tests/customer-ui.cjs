@@ -1,10 +1,10 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-let code=fs.readFileSync('customer.js','utf8').split('\n').slice(2).join('\n');code=code.slice(0,code.indexOf('db.auth.onAuthStateChange'));
+let code=fs.readFileSync('customer.js','utf8').replace(/^import[^\n]*\n/gm,'').replace(/^const db=createClient[^\n]*\n/m,'');code=code.slice(0,code.indexOf('db.auth.onAuthStateChange'));
 function setup(booking,rpc){
- const nodes=[],selectors={};class Node{constructor(tag){this.tag=tag;this.children=[];this.style={};this.listeners={};this.classList={add(){},remove(){}};this.value='';this.disabled=false;nodes.push(this);}append(...c){this.children.push(...c);}replaceChildren(...c){this.children=c;}setAttribute(){}addEventListener(name,fn){this.listeners[name]=fn;}querySelector(){return nodes.find(n=>n.tag==='button'&&n.type==='submit');}}
+ const nodes=[],selectors={};class Node{constructor(tag){this.tag=tag;this.children=[];this.style={};this.listeners={};this.classList={add(){},remove(){}};this.value='';this.disabled=false;nodes.push(this);}append(...c){this.children.push(...c);}replaceChildren(...c){this.children=c;}before(){}setAttribute(){}addEventListener(name,fn){this.listeners[name]=fn;}querySelector(){return nodes.find(n=>n.tag==='button'&&n.type==='submit');}}
  const $=selector=>selectors[selector]??=new Node(selector);
  const query={select(){return this;},eq(){return this;},order(){return this;},async limit(){return {data:[booking],error:null};}};
- const ctx=vm.createContext({document:{querySelector:$,createElement:t=>new Node(t),createTextNode:t=>t},db:{from:()=>query,rpc},Intl,Date,Number,Object,Set,String,encodeURIComponent,confirm:()=>true,window:{location:{reload(){}}}});vm.runInContext(code,ctx);
+ const ctx=vm.createContext({document:{querySelector:$,createElement:t=>new Node(t),createTextNode:t=>t},db:{from:()=>query,rpc},Intl,Date,Number,Object,Set,String,encodeURIComponent,confirm:()=>true,window:{location:{reload(){}}}});vm.runInContext(fs.readFileSync('workplace-copy.js','utf8').replace(/export /g,'')+'\n'+code,ctx);
  return {ctx,nodes,$,text:n=>typeof n==='string'?n:[n.textContent||'',...n.children.map(x=>typeof x==='string'?x:(x.textContent||''))].join(' ')};
 }
 const base={id:'test',service_type:'regular',scheduled_at:'2026-12-01T10:00:00Z',scheduled_end_at:'2026-12-01T12:00:00Z',duration_minutes:120,total:1500,frequency:'biweekly',created_at:'2026-11-18T10:00:00Z'};

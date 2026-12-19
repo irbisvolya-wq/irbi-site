@@ -175,3 +175,14 @@ footer{background:var(--dark-2);color:#fff;padding:54px 0}
   .service-card{min-height:240px}
   .service-card h3,.steps h3{margin-top:34px}
 }
+
+/* Keyboard access and small-screen navigation. */
+.skip-link{position:fixed;top:8px;left:12px;z-index:100;padding:12px 18px;background:var(--dark);color:white;transform:translateY(-160%);border-radius:10px}
+.skip-link:focus{transform:translateY(0)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:4px}
+button:disabled,input:disabled{cursor:default;opacity:.7}
+section[id]{scroll-margin-top:100px}
+.field>span,.check b,.field-help,.summary-warning,.summary-lines span,.summary-lines b,.hero-note,.footer p,.footer a,.footer span{font-size:.875rem}
+@media(max-width:680px){.nav{gap:8px}.nav>.btn{font-size:.875rem;padding:10px}.brand{font-size:20px;gap:6px}.brand-mark{width:30px;height:30px}.modal-card{padding:24px 18px}.modal-close{min-width:44px;min-height:44px}.modal-card h3{padding-right:32px}}
+@media(max-width:370px){.nav{height:auto;min-height:68px;flex-wrap:wrap;padding:10px 0}.nav>.btn{flex:1}.nav>.brand{width:100%}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition:none!important;animation:none!important}}

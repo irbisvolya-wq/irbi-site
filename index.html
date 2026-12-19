@@ -9,12 +9,16 @@
   <meta property="og:title" content="IRBI — клінінг у Чернігові" />
   <meta property="og:description" content="Чистота за вашим розкладом. Знайомтесь із майбутнім сервісом IRBI та розрахуйте орієнтовну вартість прибирання." />
   <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://irbicleaning.com/" />
+  <meta property="og:locale" content="uk_UA" />
+  <link rel="canonical" href="https://irbicleaning.com/" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=646b7d2" />
+  <link rel="stylesheet" href="styles.css?v=20261219-1" />
 </head>
 <body>
+  <a class="skip-link" href="#top">Перейти до вмісту</a>
   <header class="header">
     <div class="container nav">
       <a href="#top" class="brand" aria-label="IRBI — головна">
@@ -33,7 +37,7 @@
     </div>
   </header>
 
-  <main id="top">
+  <main id="top" tabindex="-1">
     <section class="hero">
       <div class="container hero-grid">
         <div class="hero-copy">
@@ -291,23 +295,24 @@
   </footer>
 
   <div class="modal" id="interestModal" aria-hidden="true">
-    <div class="modal-card" role="dialog" aria-labelledby="interestTitle">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="interestTitle" aria-describedby="interestDescription">
       <button class="modal-close" type="button" data-close aria-label="Закрити">×</button>
       <h3 id="interestTitle">Повідомлення про запуск IRBI</h3>
-      <p>Залиште контакт, і ми повідомимо, коли відкриємо онлайн-бронювання.</p>
+      <p id="interestDescription">Залиште контакт, і ми повідомимо, коли відкриємо онлайн-бронювання.</p>
       <form id="interestForm" class="interest-form">
-        <label class="field"><span>Ім’я</span><input id="interestName" type="text" autocomplete="name" required placeholder="Ваше ім’я"></label>
-        <label class="field"><span>Телефон або email</span><input id="interestContact" type="text" required placeholder="+380… або email"></label>
+        <label class="field"><span>Ім’я</span><input id="interestName" type="text" minlength="2" maxlength="120" autocomplete="name" required placeholder="Ваше ім’я"></label>
+        <label class="field"><span>Телефон або email</span><input id="interestContact" type="text" maxlength="255" autocomplete="email" autocapitalize="none" spellcheck="false" required placeholder="+380… або email"></label>
         <div style="position:absolute;left:-9999px" aria-hidden="true"><label>Сайт<input id="interestWebsite" type="text" tabindex="-1" autocomplete="off"></label></div>
         <label class="check"><input id="privacyAccepted" type="checkbox" required><span>Погоджуюсь на обробку контактних даних, щоб отримати повідомлення про запуск.</span></label>
         <label class="check"><input id="marketingConsent" type="checkbox"><span>Хочу також отримувати пропозиції IRBI (необов’язково).</span></label>
         <p id="interestStatus" role="status" aria-live="polite"></p>
         <button class="btn btn-primary full" type="submit">Залишити контакт</button>
       </form>
-      <div class="success-box" id="interestSuccess" hidden>Дякуємо! Контакт збережено. Повідомимо про запуск IRBI.</div>
+      <div class="success-box" id="interestSuccess" role="status" aria-live="polite" hidden>Дякуємо! Контакт збережено. Повідомимо про запуск IRBI.</div>
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <noscript><p class="container">Для розрахунку та надсилання контакту увімкніть JavaScript у браузері.</p></noscript>
+  <script src="app.js?v=20261219-1"></script>
 </body>
 </html>
