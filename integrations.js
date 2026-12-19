@@ -22,7 +22,8 @@ async function refresh(){
   const rows=[...snapshot.entities.map(x=>[kinds[x.source_kind]||'Інший тип',phases[x.phase]||'Інший стан',x.count]),...snapshot.leads.map(x=>['Попередні контакти',phases[x.sync_status]||'Інший стан',x.count])];
   if(!rows.length)rows.push(['Записи','Ще немає',0]);
   for(const values of rows){const tr=document.createElement('tr');for(const value of values)tr.append(node('td',String(value)));$('#crmRows').append(tr);}
-  for(const job of snapshot.jobs)$('#jobs').append(node('p',(job.jobname==='irbi-hubspot-prelaunch-sync'?'Синхронізація':'Контроль стану')+' · '+(job.active?'Увімкнено':'Вимкнено')+' · '+job.schedule));
+  const schedules={'*/5 * * * *':'Кожні 5 хвилин','*/10 * * * *':'Кожні 10 хвилин'};
+  for(const job of snapshot.jobs)$('#jobs').append(node('p',(job.jobname==='irbi-hubspot-prelaunch-sync'?'Синхронізація':'Контроль стану')+' · '+(job.active?'Увімкнено':'Вимкнено')+' · '+(schedules[job.schedule]||'Інший розклад')));
   if(!snapshot.jobs.length)$('#jobs').append(node('p','Розклад не знайдено.'));
   const channels={telegram:'Telegram',email:'Email',push:'Push'},deliveryStates={pending:'Очікує надсилання',sent:'Надсилання позначено успішним',failed:'Помилка',processing:'Обробляється'};
   for(const row of snapshot.deliveries)$('#deliveryRows').append(node('p',(channels[row.channel]||'Інший канал')+' · '+(deliveryStates[row.status]||'Інший стан')+' · '+row.count));
