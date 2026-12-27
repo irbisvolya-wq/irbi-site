@@ -1,4 +1,4 @@
-# Existing deployed Edge Function verification settings, captured 2026-11-25.
+# Existing deployed Edge Function verification settings, updated 2026-12-27.
 [functions.irbi-prelaunch-lead]
 verify_jwt = false
 
@@ -7,3 +7,11 @@ verify_jwt = false
 
 [functions.google-places-autocomplete]
 verify_jwt = true
+
+
+# Server workers authenticate their own private worker token.
+[functions.irbi-hubspot-sync]
+verify_jwt = false
+
+[functions.irbi-telegram-send]
+verify_jwt = false

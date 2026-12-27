@@ -20,3 +20,14 @@ export async function loadIntegrationStatus(db){
  const result=await db.rpc('irbi_integration_status');if(result.error)throw result.error;
  describeCrm(result.data);return result.data;
 }
+
+export function describeTelegram(snapshot){
+ if(typeof snapshot?.telegram?.enabled!=='boolean')return {state:'unknown',text:'Стан підключення Telegram невідомий. Оновіть дані.'};
+ if(!snapshot.telegram.enabled)return {state:'disabled',text:'Telegram не підключено. Зовнішні повідомлення не надсилаються.'};
+ if(!snapshot.jobs?.some(job=>job.jobname==='irbi-telegram-coordinator-send'&&job.active))return {state:'attention',text:'Канал увімкнений, але планове надсилання вимкнене. Потрібна перевірка.'};
+ const deliveries=snapshot.deliveries?.filter(row=>row.channel==='telegram')||[];
+ if(deliveries.some(row=>['uncertain','failed'].includes(row.status)&&Number(row.count)>0))return {state:'attention',text:'Є помилки або невизначені результати. Невизначені повідомлення автоматично не повторюються — потрібна звірка.'};
+ if(deliveries.some(row=>row.status==='sent'&&Number(row.count)>0))return {state:'ok',text:'Telegram прийняв повідомлення. Фактичне отримання координатором перевіряється окремо.'};
+ return {state:'unknown',text:'Канал увімкнений, але успішне надсилання ще не зафіксовано.'};
+}
+

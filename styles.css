@@ -195,3 +195,13 @@ input[type="checkbox"],input[type="radio"]{min-height:0}
 @media(max-width:680px){.portal-card,.card{min-width:0}table{display:block;max-width:100%;overflow-x:auto}.wrap{padding:12px!important}input,select,textarea{font-size:1rem}button,.btn{max-width:100%;white-space:normal;overflow-wrap:anywhere}}
 
 [hidden]{display:none!important}
+
+@media(max-width:680px){
+ body .portal-wrap{padding:12px;margin:20px auto}
+ .portal-wrap .portal-card{padding:16px}
+ .portal-wrap .portal-grid{grid-template-columns:minmax(0,1fr)}
+ .portal-wrap .portal-grid>*{min-width:0}
+ .portal-wrap h1{font-size:clamp(30px,8vw,44px);line-height:1.1;overflow-wrap:anywhere}
+ .portal-wrap .portal-actions>.btn{flex:1 1 180px}
+}
+
