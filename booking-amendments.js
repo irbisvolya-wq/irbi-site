@@ -114,7 +114,7 @@ export function mountBookingAmendments({db,booking,role,userId,block,refresh,isC
    if(!data.offers.length)content.append(node('p','Пропозицій змін ще немає.'));
    for(const offer of data.offers)offerCard(offer,pendingKinds.includes('decision'));
    content.append(node('h4','Запити координатору (останні 20)'));
-   for(const report of data.reports)content.append(node('p',report.author+' · '+date(report.created_at)+' — '+report.body));
+   for(const report of data.reports)content.append(node('p',report.author+' · '+date(report.created_at)+' — '+report.body+' · '+(report.reviewed_at?'Опрацьовано '+date(report.reviewed_at):'Очікує координатора')));
    if(!data.reports.length)content.append(node('p','Доступних запитів немає.'));
   }catch(error){if(current()){loaded=false;content.replaceChildren();info.textContent=savedMessage?savedMessage+' Не вдалося оновити умови. Повторіть читання кнопкою «Оновити умови».':message(error);}}
   finally{loading=false;if(current())reload.disabled=false;}

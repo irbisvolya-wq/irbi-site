@@ -1,7 +1,7 @@
 import {readPhotoAttempt,savePhotoOnce} from "/recoverable-photo.js?v=20261219-2";
 import {nextStep,readableError,issueCategories,issueStatuses,photoPurposes,mountConnectionNotice} from "/workplace-copy.js?v=20261217-1";
 import {mountBookingChanges} from "/booking-changes.js?v=20261125-1";
-import {mountBookingAmendments} from "/booking-amendments.js?v=20261227-2";
+import {mountBookingAmendments} from "/booking-amendments.js?v=20261227-3";
 import {loadVisibleOrders} from "/order-list.js?v=20261125-2";
 import {jobDetails} from "/job-details.js?v=20261219-6";
 import {loadScheduleBookings} from "/schedule.js?v=20261119-1";
@@ -198,9 +198,10 @@ const info=document.createElement("p");info.setAttribute("role","status");block.
  const checklist=document.createElement("button");checklist.className="btn btn-secondary";checklist.textContent="Чек-лист";checklist.style.margin="8px";checklist.onclick=()=>showChecklist(b.id,block,info);block.append(checklist);
  mountBookingChanges({db:supabase,booking:b,role,userId:user.id,cleaners,block,refresh:render});
  const amendmentVersion=dashboardVersion;
- mountBookingAmendments({db:supabase,booking:b,role,userId:user.id,block,refresh:render,isCurrent:()=>amendmentVersion===dashboardVersion});
+ const amendmentPanel=mountBookingAmendments({db:supabase,booking:b,role,userId:user.id,block,refresh:render,isCurrent:()=>amendmentVersion===dashboardVersion});
  panel.append(block);
  if(focusedOrderId===b.id&&new URLSearchParams(location.search).get("view")==="issues")await showIssues(b.id,role,block,info);
+ if(focusedOrderId===b.id&&new URLSearchParams(location.search).get("view")==="amendments"&&amendmentPanel){amendmentPanel.section.open=true;await amendmentPanel.load();}
  }
 }
 const pendingActions=new Set();

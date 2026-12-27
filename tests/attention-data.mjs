@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
-const {buildAttentionTasks,loadAttentionQueue}=await import('data:text/javascript;base64,'+Buffer.from(fs.readFileSync('attention-data.js','utf8')).toString('base64'));
+const {buildAttentionTasks,loadAttentionQueue,buildAmendmentTasks,loadAmendmentAttention}=await import('data:text/javascript;base64,'+Buffer.from(fs.readFileSync('attention-data.js','utf8').replace(/^import[^\n]+\n/gm,'const withTimeout=p=>p;\n')).toString('base64'));
 const now=new Date('2026-11-25T12:00:00Z');
 const booking=(id,status,extra={})=>({id,status,service_type:'regular',scheduled_at:'2026-11-26T12:00:00Z',...extra});
 test('queue identifies new requests, unstaffed orders and delayed work without flagging future work',()=>{
@@ -23,8 +23,8 @@ test('safety issues appear first; resolved issues remain visible until closed',(
   {id:'c',booking_id:'b',category:'quality',status:'closed',created_at:now.toISOString()}
  ],now);assert.equal(tasks[0].id,'issue:s');assert.equal(tasks.at(-1).id,'issue:r');assert.equal(tasks.length,3);
 });
-function fixture(bookings,issues,failAt=null){
- const calls=[];return {calls,db:{from(table){const q={select(){return q;},in(...v){calls.push({table,filter:v});return q;},order(){return q;},async range(a,b){calls.push({table,range:[a,b]});if(failAt?.table===table&&failAt.offset===a)return {error:Error('offline')};return {data:(table==='bookings'?bookings:issues).slice(a,b+1)};}};return q;}}};
+function fixture(bookings,issues,failAt=null,queuePages=[{items:[],next_cursor:null}]){
+ const calls=[];return {calls,db:{async rpc(name,args){calls.push({rpc:name,args});const page=queuePages.shift();if(page instanceof Error)throw page;return {data:page};},from(table){const q={select(){return q;},in(...v){calls.push({table,filter:v});return q;},order(){return q;},async range(a,b){calls.push({table,range:[a,b]});if(failAt?.table===table&&failAt.offset===a)return {error:Error('offline')};return {data:(table==='bookings'?bookings:issues).slice(a,b+1)};}};return q;}}};
 }
 test('loads every page from both orders and issues and counts all tasks',async()=>{
  const f=fixture(Array.from({length:1201},(_,i)=>booking(String(i),'pending')),Array.from({length:501},(_,i)=>({id:String(i),booking_id:'b',status:'open',category:'quality',created_at:now.toISOString()})));
@@ -38,5 +38,29 @@ test('a later page failure rejects the snapshot instead of showing partial count
 test('customers, cleaners and missing profiles cannot request the staff queue',async()=>{
  for(const role of ['customer','cleaner',null,undefined,'unknown']){const f=fixture([],[]);await assert.rejects(loadAttentionQueue(f.db,role,now),/staff_required/);assert.equal(f.calls.length,0);}
 });
-test('empty queues are valid only after both sources load successfully',async()=>{const f=fixture([],[]);const r=await loadAttentionQueue(f.db,'admin',now);assert.deepEqual(r.counts,{pending:0,unassigned:0,overdue:0,issues:0});});
+test('empty queues are valid only after both sources load successfully',async()=>{const f=fixture([],[]);const r=await loadAttentionQueue(f.db,'admin',now);assert.deepEqual(r.counts,{pending:0,unassigned:0,overdue:0,issues:0,change_reports:0,amendments:0});});
 test('invalid timestamps reject classification',()=>assert.throws(()=>buildAttentionTasks([],[],'invalid'),/invalid_time/));
+
+const queueRow=(id,kind='change_reports',state='open')=>({id:kind+':'+id,item_id:id,booking_id:'b',kind,state,created_at:now.toISOString(),service_type:'regular',detail:'Additional work',total:1500,expires_at:'2026-11-26T12:00:00Z'});
+test('amendment queue consumes every keyset page and includes all change counters',async()=>{
+ const first=queueRow('1'),second=queueRow('2','amendments','waiting');
+ const cursor={id:first.id,created_at:first.created_at};const f=fixture([],[],null,[{items:[first],next_cursor:cursor},{items:[second],next_cursor:null}]);
+ const r=await loadAttentionQueue(f.db,'admin',now);assert.equal(r.counts.change_reports,1);assert.equal(r.counts.amendments,1);assert.equal(r.tasks.length,2);
+ assert.equal(f.calls.filter(c=>c.rpc).length,2);assert.deepEqual(f.calls.filter(c=>c.rpc)[1].args.p_cursor,cursor);
+});
+test('expired and stale offers require attention; waiting offers rank below safety issues',async()=>{
+ const f=fixture([], [{id:'s',booking_id:'b',category:'safety',status:'open',created_at:now.toISOString()}],null,[{items:[queueRow('wait','amendments','waiting'),queueRow('expired','amendments','expired'),queueRow('stale','amendments','stale')],next_cursor:null}]);
+ const r=await loadAttentionQueue(f.db,'dispatcher',now);assert.equal(r.tasks[0].id,'issue:s');assert.equal(r.tasks.at(-1).status,'waiting');
+ assert.equal(r.tasks.find(t=>t.status==='expired').priority,1);assert.match(r.tasks.find(t=>t.status==='stale').reason,/змінилося/);
+});
+test('failed amendment page rejects the entire queue rather than showing zero changes',async()=>{
+ const row=queueRow('one');const f=fixture([],[],null,[{items:[row],next_cursor:{id:row.id,created_at:row.created_at}},Error('second page offline')]);
+ await assert.rejects(loadAttentionQueue(f.db,'admin',now),/second page offline/);
+});
+test('duplicate rows, malformed cursors and unsupported states are rejected',async()=>{
+ const row=queueRow('one'),cursor={id:row.id,created_at:row.created_at};
+ const duplicate=fixture([],[],null,[{items:[row],next_cursor:cursor},{items:[row],next_cursor:null}]);await assert.rejects(loadAmendmentAttention(duplicate.db),/queue_changed/);
+ const malformed=fixture([],[],null,[{items:[row],next_cursor:{...cursor,id:'different'}}]);await assert.rejects(loadAmendmentAttention(malformed.db),/invalid_amendment_cursor/);
+ assert.throws(()=>buildAmendmentTasks([queueRow('bad','amendments','accepted')]),/invalid_amendment_queue/);
+});
+
