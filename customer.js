@@ -1,6 +1,7 @@
 import {quoteOfferState,quoteOfferFields,quoteAgreementErrors} from '/quote-agreement.js?v=20261219-6';
 import {quoteDetailFields} from "/quote-details.js?v=20261219-5";
-import {loadCustomerHistoryPage} from "/customer-history-data.js?v=20261219-4";
+import {loadCustomerHistoryPage,loadCustomerOrder} from "/customer-history-data.js?v=20261227-5";
+import {readOrderTarget} from "/order-navigation.js?v=20261227-5";
 import {mountBookingAmendments} from "/booking-amendments.js?v=20261227-3";
 import {sendMessageOnce,readMessageDraft,saveMessageDraft} from "/recoverable-message.js?v=20261219-2";
 import {nextStep,readableError} from "/workplace-copy.js?v=20261217-1";
@@ -21,8 +22,10 @@ const field=(parent,label,value)=>{
 };
 let signedIn=false;
 let customerLoadVersion=0,historyLoadVersion=0;
+let historyContextVersion=0;
 let historyCursor=null,historyUser=null,historyShown=0,historyBusy=false;
 let historyFilters={status:"all",search:""};
+let historyFocus=null,historyFocusView=null,historyFocusInvalid=false;
 async function loadCustomer(){
  const version=++customerLoadVersion;
  const {data:{user},error}=await db.auth.getUser();
@@ -37,7 +40,10 @@ async function loadCustomer(){
  $("#customerProfileName").value=profile.full_name||"";
  $("#customerProfilePhone").value=profile.phone||"";
  void loadQuoteRequests(version);
+ const target=readOrderTarget(location);
+ historyFocus=target.id;historyFocusView=target.view;historyFocusInvalid=target.invalid;
  await loadHistory(user.id);
+ if(version===customerLoadVersion&&!target.id&&!target.invalid&&location.hash==='#customerHistoryPanel')$("#customerHistoryPanel").scrollIntoView?.({block:'start'});
 }
 async function loadQuoteRequests(version){
  const panel=$("#customerQuotesPanel"),root=$("#customerQuotes"),status=$("#customerQuotesStatus");
@@ -58,6 +64,8 @@ async function loadQuoteRequests(version){
  }catch{if(version===customerLoadVersion)status.textContent="Запити на оцінку не вдалося завантажити. Оновіть історію, щоб повторити спробу.";}
 }
 function hide(){
+ ++historyContextVersion;
+ historyFocus=null;historyFocusView=null;historyFocusInvalid=false;$("#historyFilters").hidden=false;
  $("#customerQuotesPanel").classList.add("hidden");$("#customerQuotes").replaceChildren();$("#customerQuotesStatus").textContent="";
  $("#historySearch").value="";$("#historyStatus").value="all";
  ++historyLoadVersion;historyCursor=null;historyUser=null;historyShown=0;historyBusy=false;$("#loadMoreHistory").hidden=true;
@@ -67,24 +75,31 @@ function hide(){
  $("#customerProfileName").value="";$("#customerProfilePhone").value="";$("#customerProfileMessage").textContent="";
 }
 async function loadHistory(userId,{append=false}={}){
+ const focused=historyFocus!==null||historyFocusInvalid;
+ if(focused&&append)return;
+ if(!append)++historyContextVersion;
+ const context=historyContextVersion;
  const version=++historyLoadVersion;
  historyUser=userId;historyBusy=true;$("#loadMoreHistory").disabled=true;
  const root=$("#customerHistory");
  const opened=new Set([...(root.querySelectorAll?.('article')||[])].filter(article=>article.querySelector('details')?.open).map(article=>article.id));
  if(!append){historyCursor=null;historyShown=0;root.replaceChildren();$("#loadMoreHistory").hidden=true;}
+ $("#historyFilters").hidden=focused;
+ if(focused){const all=document.createElement('a');all.href='/portal.html#customerHistoryPanel';all.className='btn btn-secondary';all.textContent='Усі мої замовлення';root.append(all);}
+ if(historyFocusInvalid){historyBusy=false;$("#loadMoreHistory").disabled=false;note('Посилання містить некоректний номер замовлення. Відкрийте всі свої замовлення.');return;}
  note("Завантаження заявок…");
  let snapshot;
  if(!append)historyFilters={status:$("#historyStatus").value||"all",search:$("#historySearch").value||""};
- try{snapshot=await loadCustomerHistoryPage(db,userId,{...historyFilters,cursor:append?historyCursor:null});}
+ try{snapshot=historyFocus?await loadCustomerOrder(db,userId,historyFocus):await loadCustomerHistoryPage(db,userId,{...historyFilters,cursor:append?historyCursor:null});}
  catch{if(version===historyLoadVersion){historyBusy=false;$("#loadMoreHistory").disabled=false;note(append?"Старіші заявки не завантажено. Повторіть спробу; поточний список збережено.":"Не вдалося завантажити історію. Перевірте з’єднання та повторіть спробу.");}return;}
  if(version!==historyLoadVersion)return;
  const {data,hasMore,cursor}=snapshot;
  historyCursor=cursor;historyShown+=data.length;historyBusy=false;$("#loadMoreHistory").disabled=false;$("#loadMoreHistory").hidden=!hasMore;
- if(!data.length&&!append){note($("#historySearch").value||$("#historyStatus").value&&$("#historyStatus").value!=='all'?"За цими умовами заявок не знайдено. Змініть пошук або стан.":"Заявок ще немає. Натисніть «Створити запит», щоб обрати прибирання, дату й адресу.");return;}
- note("Показано заявок: "+historyShown+(hasMore?". Старіші можна завантажити нижче.":". Усі заявки за цими умовами завантажені."));
+ if(!data.length&&!append){note(focused?'Замовлення не знайдено або недоступне цьому обліковому запису. Відкрийте всі свої замовлення.':$("#historySearch").value||$("#historyStatus").value&&$("#historyStatus").value!=='all'?"За цими умовами заявок не знайдено. Змініть пошук або стан.":"Заявок ще немає. Натисніть «Створити запит», щоб обрати прибирання, дату й адресу.");return;}
+ note(focused?'Відкрито замовлення за посиланням. Поточні умови й переписка — нижче.':"Показано заявок: "+historyShown+(hasMore?". Старіші можна завантажити нижче.":". Усі заявки за цими умовами завантажені."));
  for(const b of data){
   const article=document.createElement("article");article.id="order-"+b.id;article.style.cssText="border:1px solid #d6e5dc;border-radius:12px;padding:14px;margin:12px 0";
-  const details=document.createElement("details");details.open=opened.has(article.id);
+  const details=document.createElement("details");details.open=opened.has(article.id)||b.id===historyFocus;
   const summary=document.createElement("summary");summary.style.cursor="pointer";
   summary.textContent=b.id.slice(0,8)+" · "+(services[b.service_type]||b.service_type||"Прибирання")+" · "+date(b.scheduled_at)+" · "+(labels[b.status]||b.status)+" · "+money(b.total);
   details.append(summary);
@@ -128,7 +143,7 @@ async function loadHistory(userId,{append=false}={}){
    actions.append(cancel);
   }
   body.append(actions);
-  mountBookingAmendments({db,booking:b,role:'customer',userId,block:body,refresh:()=>loadHistory(userId),isCurrent:()=>version===historyLoadVersion});
+  const amendments=mountBookingAmendments({db,booking:b,role:'customer',userId,block:body,refresh:()=>loadHistory(userId),isCurrent:()=>context===historyContextVersion});
   const chat=document.createElement("section");chat.style.cssText="margin-top:16px;border-top:1px solid #bed7c8;padding-top:12px";
   const chatHeading=document.createElement("h4");chatHeading.textContent="Повідомлення по заявці";chat.append(chatHeading);
   const chatStatus=document.createElement("p");chatStatus.setAttribute("role","status");
@@ -160,6 +175,10 @@ async function loadHistory(userId,{append=false}={}){
   });
   chat.append(form);body.append(chat);
   details.append(body);article.append(details);root.append(article);
+  if(b.id===historyFocus){
+   if(historyFocusView==='amendments'&&amendments){amendments.section.open=true;void amendments.load().then(()=>{if(context===historyContextVersion)amendments.section.scrollIntoView?.({block:'start'});});}
+   else (historyFocusView==='messages'?chat:article).scrollIntoView?.({block:'start'});
+  }
  }
 }
 $("#customerProfileForm").addEventListener("submit",async e=>{

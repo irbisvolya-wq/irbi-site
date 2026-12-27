@@ -1,4 +1,5 @@
 import {loadNotificationSnapshot} from "/notification-data.js?v=20261219-3";
+import {notificationOrderLink} from "/order-navigation.js?v=20261227-5";
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2.95.0";
 const db=createClient("https://xcfbzlyososeetbnrvhf.supabase.co","sb_publishable_FeIEDPRGGRrp42q6mT3ACA_JvHSrhS1");
 const $=s=>document.querySelector(s);
@@ -37,7 +38,7 @@ async function refresh(){
   if(!n.read_at)article.style.borderLeft="4px solid #287656";
   const heading=node("strong",n.title+" · "+new Date(n.created_at).toLocaleString("uk-UA"));article.append(heading);
   article.append(node("p",n.body));
-  if(n.booking_id){const link=node("a","Відкрити заявку та переписку");link.href="#order-"+n.booking_id;link.onclick=()=>document.querySelector("#order-"+CSS.escape(n.booking_id))?.querySelector("details")?.setAttribute("open","");article.append(link);}
+  const target=notificationOrderLink(n);if(target){const link=node('a',target.label);link.href=target.href;article.append(link);}
   if(!n.read_at){const btn=node("button","Прочитано");btn.type="button";btn.className="btn btn-secondary";btn.onclick=async()=>{
    if(btn.disabled||version!==refreshVersion)return;
    btn.disabled=true;
@@ -57,3 +58,4 @@ async function refresh(){
 $("#refreshNotifications").addEventListener("click",()=>refresh().catch(()=>$("#notificationStatus").textContent="Не вдалося оновити сповіщення. Перевірте інтернет і повторіть спробу."));
 db.auth.onAuthStateChange((event)=>{if(event==="TOKEN_REFRESHED")return;++refreshVersion;notificationLimit=100;clearInbox();setTimeout(()=>refresh(),0);});
 refresh().catch(()=>$("#notificationStatus").textContent="Не вдалося оновити сповіщення. Перевірте інтернет і повторіть спробу.");
+

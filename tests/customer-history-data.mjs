@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-const {loadCustomerHistoryPage}=await import('data:text/javascript;base64,'+Buffer.from(fs.readFileSync('customer-history-data.js','utf8')).toString('base64'));
+const {loadCustomerHistoryPage,loadCustomerOrder}=await import('data:text/javascript;base64,'+Buffer.from(fs.readFileSync('customer-history-data.js','utf8')).toString('base64'));
 const id='00000000-0000-4000-8000-000000000001';
 function fixture(rows=[],error=null){
  const calls=[];const db={from(table){calls.push(['from',table]);const q={select(...a){calls.push(['select',...a]);return q;},eq(...a){calls.push(['eq',...a]);return q;},in(...a){calls.push(['in',...a]);return q;},order(...a){calls.push(['order',...a]);return q;},ilike(...a){calls.push(['ilike',...a]);return q;},or(...a){calls.push(['or',...a]);return q;},async limit(...a){calls.push(['limit',...a]);return {data:rows,error};}};return q;}};
@@ -30,3 +30,16 @@ test('invalid filters and cursors never issue a query; database failures never b
  }
  const f=fixture([],Error('offline'));await assert.rejects(loadCustomerHistoryPage(f.db,'customer'),/offline/);
 });
+test('focused order loads directly with owner and ID filters, independently of history page filters',async()=>{
+ const f=fixture([{id}]),result=await loadCustomerOrder(f.db,'customer',id.toUpperCase());
+ assert.equal(result.data[0].id,id);assert.equal(result.hasMore,false);assert.equal(result.cursor,null);
+ assert.deepEqual(f.calls.filter(c=>c[0]==='eq'),[['eq','customer_id','customer'],['eq','id',id]]);
+ assert.deepEqual(f.calls.find(c=>c[0]==='limit'),['limit',1]);assert.equal(f.calls.some(c=>['order','ilike','in','or'].includes(c[0])),false);
+});
+test('missing or unauthorized focused orders remain empty; malformed IDs and failed reads stay errors',async()=>{
+ assert.deepEqual((await loadCustomerOrder(fixture().db,'customer',id)).data,[]);
+ const bad=fixture();await assert.rejects(loadCustomerOrder(bad.db,'customer','bad'),/invalid_order_link/);assert.equal(bad.calls.length,0);
+ await assert.rejects(loadCustomerOrder(fixture([],Error('offline')).db,'customer',id),/offline/);
+ await assert.rejects(loadCustomerOrder(fixture([{id:'wrong-order'}]).db,'customer',id),/invalid_order_snapshot/);
+});
+
