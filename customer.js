@@ -1,6 +1,7 @@
 import {quoteOfferState,quoteOfferFields,quoteAgreementErrors} from '/quote-agreement.js?v=20261219-6';
 import {quoteDetailFields} from "/quote-details.js?v=20261219-5";
 import {loadCustomerHistoryPage} from "/customer-history-data.js?v=20261219-4";
+import {mountBookingAmendments} from "/booking-amendments.js?v=20261227-1";
 import {sendMessageOnce,readMessageDraft,saveMessageDraft} from "/recoverable-message.js?v=20261219-2";
 import {nextStep,readableError} from "/workplace-copy.js?v=20261217-1";
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2.95.0";
@@ -127,6 +128,7 @@ async function loadHistory(userId,{append=false}={}){
    actions.append(cancel);
   }
   body.append(actions);
+  mountBookingAmendments({db,booking:b,role:'customer',userId,block:body,refresh:()=>loadHistory(userId),isCurrent:()=>version===historyLoadVersion});
   const chat=document.createElement("section");chat.style.cssText="margin-top:16px;border-top:1px solid #bed7c8;padding-top:12px";
   const chatHeading=document.createElement("h4");chatHeading.textContent="Повідомлення по заявці";chat.append(chatHeading);
   const chatStatus=document.createElement("p");chatStatus.setAttribute("role","status");
@@ -205,3 +207,4 @@ function appendCustomerQuoteOffer(quote,card,version){
   finally{busy=false;check.disabled=false;button.disabled=!check.checked;}
  };
 }
+

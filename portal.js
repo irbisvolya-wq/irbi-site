@@ -1,6 +1,7 @@
 import {readPhotoAttempt,savePhotoOnce} from "/recoverable-photo.js?v=20261219-2";
 import {nextStep,readableError,issueCategories,issueStatuses,photoPurposes,mountConnectionNotice} from "/workplace-copy.js?v=20261217-1";
 import {mountBookingChanges} from "/booking-changes.js?v=20261125-1";
+import {mountBookingAmendments} from "/booking-amendments.js?v=20261227-1";
 import {loadVisibleOrders} from "/order-list.js?v=20261125-2";
 import {jobDetails} from "/job-details.js?v=20261219-6";
 import {loadScheduleBookings} from "/schedule.js?v=20261119-1";
@@ -179,7 +180,7 @@ async function staffPanel(role,user,orders,panel){
  const detail=document.createElement("div");detail.className="notice";detail.style.overflowWrap="anywhere";
 const fields=jobDetails(b,role);for(const [key,value] of fields){const row=document.createElement("p");row.style.margin="4px 0";const strong=document.createElement("strong");strong.textContent=key+": ";row.append(strong,document.createTextNode(String(value)));detail.append(row);}block.append(detail);
 const info=document.createElement("p");info.setAttribute("role","status");block.append(info);
- if(["admin","dispatcher"].includes(role)&&["pending","confirmed"].includes(b.status)&&!b.assigned_cleaner_id){
+ if(["admin","dispatcher"].includes(role)&&b.status==="pending"&&!b.assigned_cleaner_id){
   const prepare=document.createElement("button");prepare.type="button";prepare.className="btn btn-secondary";prepare.textContent="Узгодити час і вартість";prepare.onclick=()=>showRequestConfirmation(b,block,info);block.append(prepare);
  }
  if(role!=="cleaner"&&b.status==="confirmed"&&!b.assigned_cleaner_id){
@@ -196,6 +197,8 @@ const info=document.createElement("p");info.setAttribute("role","status");block.
  const issueButton=document.createElement("button");issueButton.className="btn btn-secondary";issueButton.textContent="Повідомити про проблему";issueButton.style.margin="8px";issueButton.onclick=()=>showIssue(b.id,block,info);block.append(issueButton);
  const checklist=document.createElement("button");checklist.className="btn btn-secondary";checklist.textContent="Чек-лист";checklist.style.margin="8px";checklist.onclick=()=>showChecklist(b.id,block,info);block.append(checklist);
  mountBookingChanges({db:supabase,booking:b,role,userId:user.id,cleaners,block,refresh:render});
+ const amendmentVersion=dashboardVersion;
+ mountBookingAmendments({db:supabase,booking:b,role,userId:user.id,block,refresh:render,isCurrent:()=>amendmentVersion===dashboardVersion});
  panel.append(block);
  if(focusedOrderId===b.id&&new URLSearchParams(location.search).get("view")==="issues")await showIssues(b.id,role,block,info);
  }
@@ -206,7 +209,7 @@ async function action(id,kind,cleaner,info){
  pendingActions.add(id);info.textContent="Зберігаємо…";
  try{
   const {error}=await supabase.rpc("irbi_staff_action",{p_booking:id,p_action:kind,p_cleaner:cleaner,p_note:null});
-  if(error){const known={cleaner_unavailable:"Клінер позначив цей час як недоступний.",duration_required_for_assignment:"Спочатку погодьте тривалість прибирання.",required_checklist_incomplete:"Завершіть обов’язкові пункти чек-листа.",invalid_transition:"Статус уже змінився. Оновіть сторінку.",not_assigned:"Це замовлення вам не призначено."};info.textContent=error.code==='23P01'?"На цей час у клінера вже є замовлення.":known[error.message]||"Не вдалося виконати дію. Оновіть замовлення й перевірте його стан.";return;}
+  if(error){const known={cleaner_unavailable:"Клінер позначив цей час як недоступний.",duration_required_for_assignment:"Спочатку погодьте тривалість прибирання.",required_checklist_incomplete:"Завершіть обов’язкові пункти чек-листа.",amendment_pending:"Клієнт ще не відповів на пропозицію змін. Дочекайтеся рішення або попросіть координатора відкликати пропозицію.",invalid_transition:"Статус уже змінився. Оновіть сторінку.",not_assigned:"Це замовлення вам не призначено."};info.textContent=error.code==='23P01'?"На цей час у клінера вже є замовлення.":known[error.message]||"Не вдалося виконати дію. Оновіть замовлення й перевірте його стан.";return;}
   info.textContent="Дію збережено.";
   try{await render();}catch{info.textContent="Дію збережено. Оновіть сторінку для перевірки нового стану.";}
  }catch{info.textContent="Збереження не підтверджено. Перевірте актуальний статус перед повторною дією.";}
@@ -391,3 +394,4 @@ function showRequestConfirmation(booking,block,info){
 
 // Initialize only after all module declarations are ready.
 void render();
+
