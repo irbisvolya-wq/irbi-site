@@ -87,13 +87,13 @@ export function mountBookingAmendments({db,booking,role,userId,block,refresh,isC
   }catch(error){if(current())info.textContent=message(error);return false;}
   finally{saving=false;if(current()){reload.disabled=false;controls.forEach(n=>n.disabled=false);}}
  }
- async function load(){
+ async function load(savedMessage=''){
   if(loading||saving||!current())return;loading=true;reload.disabled=true;content.replaceChildren();info.textContent='Завантажуємо умови…';
   try{
    const {data,error}=await withTimeout(db.rpc('irbi_booking_amendments',{p_booking:booking.id}));
    if(!current())return;if(error)throw error;
    if(!data||!Array.isArray(data.offers)||!Array.isArray(data.reports)||!data.updated_at)throw Error('invalid_snapshot');
-   snapshot=data;loaded=true;info.textContent='До підтвердження клієнтом діють попередні умови. Додаткові роботи за непогодженою пропозицією не виконуйте.';
+   snapshot=data;loaded=true;info.textContent=savedMessage||'До підтвердження клієнтом діють попередні умови. Додаткові роботи за непогодженою пропозицією не виконуйте.';
    content.append(node('p','Поточна погоджена вартість: '+money(data.total)),node('p','Поточна тривалість: '+data.duration_minutes+' хв'));
    if(data.scope)content.append(node('p','Поточний склад робіт: '+data.scope));
    const pendingKinds=[];
@@ -103,7 +103,7 @@ export function mountBookingAmendments({db,booking,role,userId,block,refresh,isC
     for(const [key,value] of Object.entries(receipt.args))if(['p_body','p_total','p_duration','p_scope','p_reason','p_decision','p_amendment'].includes(key))resume.append(node('p',({p_body:'Запит',p_total:'Сума',p_duration:'Хвилин',p_scope:'Склад робіт',p_reason:'Причина',p_decision:'Рішення',p_amendment:'Пропозиція'}[key])+': '+(states[value]||value)));
     const retry=button(resume,'Повторити незавершену дію',async()=>{
      const {p_request,...payload}=receipt.args;
-     if(await save(kind,payload,[retry])){retry.disabled=true;await load();}
+     if(await save(kind,payload,[retry])){retry.disabled=true;await load(info.textContent);}
     });content.append(resume);
    }
    if(active.has(data.status)){
@@ -116,7 +116,7 @@ export function mountBookingAmendments({db,booking,role,userId,block,refresh,isC
    content.append(node('h4','Запити координатору (останні 20)'));
    for(const report of data.reports)content.append(node('p',report.author+' · '+date(report.created_at)+' — '+report.body));
    if(!data.reports.length)content.append(node('p','Доступних запитів немає.'));
-  }catch(error){if(current()){loaded=false;content.replaceChildren();info.textContent=message(error);}}
+  }catch(error){if(current()){loaded=false;content.replaceChildren();info.textContent=savedMessage?savedMessage+' Не вдалося оновити умови. Повторіть читання кнопкою «Оновити умови».':message(error);}}
   finally{loading=false;if(current())reload.disabled=false;}
  }
  function field(form,title,input){const label=node('label',title);label.append(input);form.append(label);return input;}
@@ -126,7 +126,7 @@ export function mountBookingAmendments({db,booking,role,userId,block,refresh,isC
   form.append(node('p','Опишіть додаткові роботи або бажані зміни. Запит бачите ви та координатор; він не змінює ціну автоматично.'));
   const body=textarea(form,'Що потрібно змінити',5,2000),send=node('button','Передати координатору');send.type='submit';send.className='btn btn-secondary';form.append(send);content.append(form);
   form.onsubmit=async event=>{event.preventDefault();if(!form.reportValidity())return;const value=body.value.trim();if(value.length<5){info.textContent=errors.invalid_change_report;return;}
-   if(await save('report',{p_booking:booking.id,p_body:value},[body,send])){body.value='';send.disabled=true;await load();}
+   if(await save('report',{p_booking:booking.id,p_body:value},[body,send])){body.value='';send.disabled=true;await load(info.textContent);}
   };
  }
  function proposalForm(){
@@ -141,7 +141,7 @@ export function mountBookingAmendments({db,booking,role,userId,block,refresh,isC
    const amount=Number(total.value),minutes=Number(duration.value);
    if(!Number.isFinite(amount)||amount<1||amount>1000000||!/^\d+(?:\.\d{1,2})?$/.test(total.value)||!Number.isInteger(minutes)||minutes<15||minutes>1440||scope.value.trim().length<10||reason.value.trim().length<5){info.textContent=errors.invalid_amendment;return;}
    const payload={p_booking:booking.id,p_expected_updated_at:snapshot.updated_at,p_total:amount,p_duration:minutes,p_scope:scope.value.trim(),p_reason:reason.value.trim()};
-   if(await save('proposal',payload,[total,duration,scope,reason,send])){send.disabled=true;await load();}
+   if(await save('proposal',payload,[total,duration,scope,reason,send])){send.disabled=true;await load(info.textContent);}
   };
  }
  function offerCard(offer,hasPending){
@@ -155,13 +155,13 @@ export function mountBookingAmendments({db,booking,role,userId,block,refresh,isC
   const controls=[];
   if(role==='customer'&&state==='offered'&&!hasPending){
    const check=node('input');check.type='checkbox';check.style.width='auto';field(card,'Погоджую нову загальну суму, тривалість і повний склад робіт',check);controls.push(check);
-   const accept=button(card,'Підтвердити нові умови',async()=>{if(!check.checked||amendmentState(offer,snapshot.status)!=='offered')return;if(await save('decision',{p_amendment:offer.id,p_decision:'accepted'},controls))await load();});
-   const decline=button(card,'Відхилити зміни',async()=>{if(await save('decision',{p_amendment:offer.id,p_decision:'declined'},controls))await load();});controls.push(accept,decline);
+   const accept=button(card,'Підтвердити нові умови',async()=>{if(!check.checked||amendmentState(offer,snapshot.status)!=='offered')return;if(await save('decision',{p_amendment:offer.id,p_decision:'accepted'},controls))await load(info.textContent);});
+   const decline=button(card,'Відхилити зміни',async()=>{if(await save('decision',{p_amendment:offer.id,p_decision:'declined'},controls))await load(info.textContent);});controls.push(accept,decline);
   }
-  if(staff&&offer.state==='offered'&&!hasPending){const withdraw=button(card,'Відкликати пропозицію',async()=>{if(await save('decision',{p_amendment:offer.id,p_decision:'withdrawn'},[withdraw]))await load();});}
+  if(staff&&offer.state==='offered'&&!hasPending){const withdraw=button(card,'Відкликати пропозицію',async()=>{if(await save('decision',{p_amendment:offer.id,p_decision:'withdrawn'},[withdraw]))await load(info.textContent);});}
   content.append(card);
  }
- reload.onclick=load;
+ reload.onclick=()=>load();
  section.addEventListener('toggle',()=>{if(section.open&&!loaded)void load();});
  return {load,section};
 }

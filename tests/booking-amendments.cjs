@@ -67,6 +67,13 @@ test('late responses after sign-out are discarded and failed reads provide no de
  let done;const f=fixture(()=>new Promise(r=>done=r));const mounted=f.mount(),p=mounted.load();f.logout();done({data:snapshot});await p;assert.equal(f.find('Підтвердити нові умови'),undefined);
  const bad=fixture(async()=>({error:{message:'booking_forbidden'}}));await bad.mount().load();assert.equal(bad.find('Підтвердити нові умови'),undefined);
 });
+test('a confirmed decision stays confirmed when both cabinet refresh and subsequent read fail',async()=>{
+ let reads=0;const f=fixture(async method=>{if(method==='irbi_booking_amendments'){if(++reads>1)throw Error('offline');return {data:snapshot};}return {data:'booking'};},async()=>{throw Error('offline');});
+ await f.mount().load();f.nodes.find(n=>n.type==='checkbox').checked=true;await f.find('Підтвердити нові умови').onclick();
+ const status=f.nodes.find(n=>n.tag==='p'&&n.textContent?.includes('Не вдалося оновити умови'));
+ assert.match(status.textContent,/Рішення збережено/);assert.doesNotMatch(status.textContent,/Відповідь не підтверджена/);
+ assert.equal(f.calls.filter(c=>c[0]==='irbi_decide_booking_amendment').length,1);
+});
 test('expired or superseded proposals have no acceptance controls; uncertain decision offers durable recovery',async()=>{
  for(const o of [{...offer,expires_at:'2020-01-01'},{...offer,state:'superseded'},{...offer,stale:true}]){
   const f=fixture(async()=>({data:{...snapshot,offers:[o]}}));await f.mount().load();assert.equal(f.find('Підтвердити нові умови'),undefined);
